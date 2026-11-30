@@ -14,6 +14,7 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 - Saúde do bot (site): bloco **Jobs do bot**, com a última rodada, a duração, as rodadas puladas e os erros de cada job.
 
 ### 🔧 Correções
+- AutoFinalizador e exportação: "ZipArchive is not a constructor" na hospedagem. O zip agora sai com o archiver 8 ou com o 7 (`utils/zip.js`).
 - Poller de apelidos: o apelido colocado pelo bot de registro nunca era lido (o laço recebia o par da Collection, não a entrada). Agora as contas novas entram pelo registro de auditoria, como era a ideia.
 
 ### ⚙️ Por dentro

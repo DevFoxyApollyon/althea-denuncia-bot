@@ -96,3 +96,29 @@ test('zip do registro sai com o archiver 8', async () => {
   const zip = await buildZipBuffer([{ name: 'a.txt', content: Buffer.from('oi') }, { name: 'vazio.txt', content: null }]);
   assert.equal(zip.subarray(0, 2).toString(), 'PK');
 });
+
+test('zip: funciona com o archiver 8 (ZipArchive) e com o jeito do archiver 7 (função)', async () => {
+  const Module = require('node:module');
+  const caminhoZip = require.resolve('../utils/zip');
+  const original = Module._load;
+  const chamadas = [];
+  // Simula o archiver 7: o pacote é uma função archiver('zip', opções).
+  Module._load = function (pedido, ...resto) {
+    if (pedido === 'archiver') {
+      const real = original.call(this, pedido, ...resto);
+      return (formato, opcoes) => { chamadas.push(formato); return new real.ZipArchive(opcoes); };
+    }
+    return original.call(this, pedido, ...resto);
+  };
+  delete require.cache[caminhoZip];
+  try {
+    const { novoZip } = require('../utils/zip');
+    assert.equal(typeof novoZip({}).append, 'function');
+    assert.deepEqual(chamadas, ['zip']);
+  } finally {
+    Module._load = original;
+    delete require.cache[caminhoZip];
+  }
+  const { novoZip } = require('../utils/zip');
+  assert.equal(typeof novoZip({}).append, 'function', 'archiver 8 instalado');
+});
