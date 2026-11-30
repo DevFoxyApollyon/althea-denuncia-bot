@@ -2124,6 +2124,31 @@ test('/admin esperando envio: lista o que está parado e por quê; o dono cancel
   });
 });
 
+test('tabela de motivos salva: a punição parada pelo motivo é corrigida e vai sozinha para o jogo', async () => {
+  const motivos = require('../services/ponteSamp/motivos');
+  const { reclassificarFila } = require('../services/ponteSamp/aceite');
+  const guildId = '100000000000000994';
+  await guildGm(guildId);
+  const parada = await punicaoAceita(guildId, [{ contaId: '31', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'abuso de ferramenta', regra: '' }]);
+  const outra = await punicaoAceita(guildId, [{ contaId: '32', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'outra coisa', regra: '' }]);
+  const { tabela } = await motivos.obterTabela();
+  const lista = [...tabela.map(t => ({ nome: t.nome, sinonimos: t.sinonimos.filter(x => x !== t.nome), cmd: t.cmd, tempo: t.tempo, avisos: t.avisos, texto: t.texto })),
+    { nome: 'ABUSO DE FERRAMENTA', cmd: 'ban', tempo: 2, avisos: 1 }];
+  const salvo = await motivos.salvarTabela(lista, 'teste');
+  try {
+    const lista2 = await m.PontePunicao.find({ _id: { $in: [parada._id, outra._id] } }).sort({ criadoEm: 1 }).lean();
+    const fila = await reclassificarFila({ tabela: salvo.tabela, lista: lista2, enviarComo: { id: DONO, nome: 'Dono (motivos)' } });
+    assert.deepEqual(fila.enviadas, [String(parada._id)]);
+    const depois = await m.PontePunicao.findById(parada._id).lean();
+    assert.equal(depois.status, 'executando');
+    assert.equal(depois.alvos[0].tempo, 2, 'tempo da tabela');
+    assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: parada._id, status: 'aprovado' }), 1);
+    assert.equal((await m.PontePunicao.findById(outra._id).lean()).status, 'aceita', 'motivo ainda fora da tabela continua esperando');
+  } finally {
+    await motivos.salvarTabela([], 'teste');
+  }
+});
+
 test('/admin esperando envio: o dono corrige o motivo e envia ao jogo pelo painel', async () => {
   process.env.OWNER_DISCORD_ID = DONO;
   const guildId = '100000000000000995';

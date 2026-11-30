@@ -387,3 +387,5 @@ tr.correcao > td { background: var(--elevada); padding: 14px 16px; white-space: 
   tr.correcao > td { display: block; text-align: left; padding: 12px 0; }
   .correcao-caixa { position: static; width: auto !important; }
 }
+#esperando-painel td.erro-linha { color: var(--perigo); font-weight: 600; }
+#esperando-painel tr.enviada td { opacity: .7; }

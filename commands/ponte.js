@@ -69,7 +69,7 @@ async function handlePonteMotivosModal(interaction) {
   const podeApagar = require('../services/ponteSamp/gestao').ehDono(interaction.user.id);
   const salvo = await motivos.salvarTabela(lista, `${interaction.user.tag} (Discord, ${interaction.guild.name})`, { podeApagar });
   if (salvo.erro) return interaction.reply(efemero(`❌ ${salvo.erro}`));
-  reclassificarFila({ client: interaction.client, tabela: salvo.tabela }).catch(() => {});
+  reclassificarFila({ client: interaction.client, tabela: salvo.tabela, enviarComo: { id: interaction.user.id, nome: `${interaction.member?.displayName || interaction.user.username} (motivos)` } }).catch(() => {});
   require('./provaStaff').atualizarProvasForaDaTabela({ client: interaction.client, tabela: salvo.tabela }).catch(() => {});
   log.info(`Tabela de motivos da ponte salva por ${interaction.user.tag} (${salvo.tabela.length} motivos).`);
   return interaction.reply(efemero(`✅ Tabela salva com ${salvo.tabela.length} motivos. Vale para todos os servidores e para os PCs na próxima atualização da fila.`));

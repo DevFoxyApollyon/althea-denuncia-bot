@@ -441,14 +441,28 @@ function cartaoDeStatus(s) {
 }
 
 // Envia ao jogo pelo painel; o embed no Relatório de punições é atualizado pelo bot.
-async function enviarPeloPainel(p) {
-  if (!confirm(`Enviar ao jogo a punição de ${p.acusado}? A gamemode aplica na próxima busca.`)) return;
+// O resultado aparece na própria linha (o aviso do topo fica fora da tela com a lista aberta).
+async function enviarPeloPainel(p, tr, { perguntar = true } = {}) {
+  if (perguntar && !confirm(`Enviar ao jogo a punição de ${p.acusado}? A gamemode aplica na próxima busca.`)) return false;
+  const celula = tr?.children[2];
   try {
     const r = await post(`/esperando/${p.id}/enviar`);
-    // Recarregar limpa o aviso: ele vem depois.
+    const texto = `Enviada ao jogo: ${r.pedidos} pedido(s)${r.teste ? ' (modo teste)' : ''}. O embed no Discord foi atualizado.`;
+    if (tr) {
+      tr.nextElementSibling?.classList.contains('correcao') && tr.nextElementSibling.remove();
+      tr.classList.add('enviada');
+      celula.textContent = `✅ ${texto}`;
+      tr.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    }
+    // Recarregar limpa o aviso: ele vem depois. A linha some no próximo recarregamento.
     await carregar('geral');
-    aviso(`Enviada ao jogo: ${r.pedidos} pedido(s)${r.teste ? ' (modo teste)' : ''}. O embed no Discord foi atualizado.`);
-  } catch (e) { aviso(e.message); }
+    aviso(texto);
+    return true;
+  } catch (e) {
+    if (celula) { celula.textContent = `❌ Não foi enviada: ${e.message}`; celula.classList.add('erro-linha'); }
+    aviso(e.message);
+    return false;
+  }
 }
 
 // Linha de correção logo abaixo da punição: um formulário por jogador, com a tabela de motivos.
@@ -483,7 +497,9 @@ async function abrirCorrecao(tr, p) {
       ? el('p', { classe: 'dica' }, `Motivo fora da tabela. Você quis dizer ${a.sugestao}? `,
         el('button', { type: 'button', classe: 'pequeno', onclick: () => { motivo.value = a.sugestao; aplicarTabela(); } }, 'Usar'))
       : null;
-    const salvar = el('button', { type: 'submit', classe: 'primario' }, 'Salvar');
+    const salvar = el('button', { type: 'submit', value: 'salvar' }, 'Salvar');
+    const salvarEEnviar = el('button', { type: 'submit', value: 'enviar', classe: 'primario' }, 'Salvar e enviar ao jogo');
+    const erroDoForm = el('p', { classe: 'erro', hidden: 'hidden', role: 'alert' });
     const form = el('form', { classe: 'correcao-form' },
       el('h3', {}, novo ? 'Adicionar o jogador' : `Conta ${a.conta || '—'}${a.nick ? ` · ${a.nick}` : ''}`),
       a.problema ? el('p', { classe: 'erro' }, `⚠️ ${a.problema}`) : null,
@@ -495,19 +511,32 @@ async function abrirCorrecao(tr, p) {
         el('label', { classe: 'correcao-motivo' }, 'Motivo ([DC] é colocado sozinho)', motivo)),
       el('p', { classe: 'dica' }, 'Tempo: ban em dias (0 = permanente), cadeia em minutos. Motivo da tabela preenche tipo, tempo e avisos.'),
       sugestao,
-      el('div', { classe: 'botoes' }, salvar));
+      erroDoForm,
+      el('div', { classe: 'botoes' }, salvar, salvarEEnviar));
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const enviarDepois = e.submitter?.value === 'enviar';
       salvar.disabled = true;
+      salvarEEnviar.disabled = true;
+      erroDoForm.hidden = true;
       try {
         const r = await post(`/esperando/${p.id}/alvo/${a.id}`, {
           versao: dados.versao, conta: conta?.value || '', tipo: tipo.value, tempo: tempo.value, avisos: avisos.value, motivo: motivo.value
         });
         aviso(r.aviso ? `Salvo. Ainda não dá para enviar: ${r.aviso}` : 'Salvo. O embed no Discord foi atualizado.');
+        tr.children[2].classList.remove('erro-linha');
         tr.children[2].textContent = r.aviso ? r.aviso.replace(/^[^:]+: /, '') : 'corrigida: pronta para enviar';
+        // Salvar e enviar: pronta, já vai para o jogo (sem perguntar de novo).
+        if (enviarDepois && !r.aviso && await enviarPeloPainel(p, tr, { perguntar: false })) return;
         linhaCorrecao.remove();
         await abrirCorrecao(tr, p);
-      } catch (erro) { aviso(erro.message); salvar.disabled = false; }
+      } catch (erro) {
+        aviso(erro.message);
+        erroDoForm.textContent = `❌ ${erro.message}`;
+        erroDoForm.hidden = false;
+        salvar.disabled = false;
+        salvarEEnviar.disabled = false;
+      }
     });
     return form;
   });
@@ -523,20 +552,24 @@ async function abrirCorrecao(tr, p) {
     ...formularios,
     el('div', { classe: 'botoes correcao-rodape' },
       el('button', { type: 'button', onclick: () => linhaCorrecao.remove() }, 'Fechar'),
-      el('button', { type: 'button', classe: 'primario', onclick: () => enviarPeloPainel(p) }, 'Enviar ao jogo'))
+      el('button', { type: 'button', classe: 'primario', onclick: () => enviarPeloPainel(p, tr) }, 'Enviar ao jogo'))
   ].filter(Boolean));
 }
 
 // Lista das punições esperando envio de um servidor (abre pelo "N esperando envio").
-async function abrirEsperando(s) {
+async function abrirEsperando(s, { silencioso = false } = {}) {
   const painel = $('#esperando-painel');
+  // Atualização sozinha: não mexe enquanto alguém corrige uma punição ou digita.
+  if (silencioso && (painel.hidden || painel.querySelector('tr.correcao') || painel.contains(document.activeElement))) return;
   painel.hidden = false;
   painel.dataset.guild = s.guildId;
   painel.dataset.nome = s.nome || '';
   $('#esperando-titulo').textContent = `Esperando envio · ${s.nome || s.guildId}`;
   const tbody = painel.querySelector('tbody');
-  tbody.replaceChildren(el('tr', {}, el('td', { colspan: '7' }, 'Carregando…')));
-  painel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!silencioso) {
+    tbody.replaceChildren(el('tr', {}, el('td', { colspan: '7' }, 'Carregando…')));
+    painel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   try {
     const lista = await api(`/esperando?guildId=${encodeURIComponent(s.guildId)}`);
     tbody.replaceChildren(...(lista.length ? lista.map(p => {
@@ -554,7 +587,7 @@ async function abrirEsperando(s) {
         const botoes = tr.lastElementChild;
         botoes.prepend(
           el('button', { type: 'button', onclick: () => abrirCorrecao(tr, p) }, 'Corrigir'),
-          el('button', { type: 'button', classe: 'primario', onclick: () => enviarPeloPainel(p) }, 'Enviar ao jogo')
+          el('button', { type: 'button', classe: 'primario', onclick: () => enviarPeloPainel(p, tr) }, 'Enviar ao jogo')
         );
       }
       return tr;
@@ -584,6 +617,10 @@ function ligarStatusAoVivo() {
   relogioStatus = setInterval(() => {
     if (document.hidden || $('#aba-geral')?.hidden) return;
     atualizarStatus();
+    // A lista de esperando envio aberta acompanha (ex.: a tabela de motivos mudou e a
+    // punição foi corrigida e enviada sozinha).
+    const esperando = $('#esperando-painel');
+    if (esperando && !esperando.hidden) abrirEsperando({ guildId: esperando.dataset.guild, nome: esperando.dataset.nome }, { silencioso: true });
   }, 15000);
 }
 

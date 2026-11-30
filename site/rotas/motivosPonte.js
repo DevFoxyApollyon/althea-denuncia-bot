@@ -36,7 +36,8 @@ function registrarRotasDeMotivosDaPonte(router, { client }) {
     const salvo = await motivos.salvarTabela(req.body?.tabela, `${req.usuario.nome} (site, ${acesso.guild.name})`, { podeApagar });
     if (salvo.erro) throw new ErroHttp(400, salvo.erro);
     // Denúncias que esperavam por um motivo novo saem do "aguardando" (não segura a resposta).
-    reclassificarFila({ client, tabela: salvo.tabela }).catch(() => {});
+    // As que esperavam envio só por causa do motivo vão para o jogo em nome de quem salvou.
+    reclassificarFila({ client, tabela: salvo.tabela, enviarComo: { id: req.usuario.id, nome: `${req.usuario.nome} (motivos)` } }).catch(() => {});
     require('../../commands/provaStaff').atualizarProvasForaDaTabela({ client, tabela: salvo.tabela }).catch(() => {});
     await PonteUso.create({
       guildId: acesso.guild.id, acao: 'regras',

@@ -9,6 +9,8 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 ## [4.2.0] - 2026-11-30
 ### ✨ Novidades
 - **Ao vivo** (site, staff): cada punição que a gamemode aplica aparece na hora, como "Antho 1039 tomou banimento por SAAV · 3 dias + 1 aviso". Aviso na tela em qualquer página do site e notificação do navegador com o site em segundo plano (dá para desligar).
+- Painel da ponte, **Esperando envio**: o resultado do **Enviar ao jogo** aparece na própria linha (antes, um erro como "motivo fora da tabela" ficava só no topo da página); botão **Salvar e enviar ao jogo** no Corrigir; a lista se atualiza sozinha a cada 15 s.
+- Tabela de motivos salva (site ou Discord): a punição que esperava envio só por causa do motivo é corrigida e vai direto para o jogo, em nome de quem salvou.
 - Saúde do bot (site): bloco **Jobs do bot**, com a última rodada, a duração, as rodadas puladas e os erros de cada job.
 
 ### 🔧 Correções
