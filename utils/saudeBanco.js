@@ -4,6 +4,7 @@
 //  - iniciarAlertaBanco: avisa no Log administrativo de cada servidor quando um banco fica
 //    fora do ar por mais de 1 minuto, e de novo quando ele volta.
 const { EmbedBuilder } = require('discord.js');
+const { agendar } = require('./agendador');
 const { Logger } = require('./logger');
 
 const log = new Logger({ tag: 'Banco' });
@@ -89,7 +90,7 @@ function iniciarAlertaBanco(client) {
   vigiar(client, primaryConnection, 'principal');
   vigiar(client, secondaryConnection, 'secundário');
   atualizarCanais(client).catch(() => {});
-  setInterval(() => atualizarCanais(client).catch(() => {}), ATUALIZAR_CANAIS_MS).unref();
+  agendar('canaisDoAlertaBanco', () => atualizarCanais(client).catch(() => {}), ATUALIZAR_CANAIS_MS);
 }
 
 module.exports = { comRepeticao, erroPassageiro, iniciarAlertaBanco, avisarNoLog: avisar };

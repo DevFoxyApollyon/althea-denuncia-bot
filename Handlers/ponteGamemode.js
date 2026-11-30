@@ -211,4 +211,4 @@ async function handleIncertoDaPunicaoGm(interaction) {
   await interaction.editReply({ content: texto }).catch(() => {});
 }
 
-module.exports = { handleIncertoDaPunicaoGm, handleEnviarGm, handleCancelarGm, handleSemJogoGm, handleEditarGm, handleMenuAlvoGm, handleModalAlvoGm, handleIncertoGm, modalDoAlvo };
+module.exports = { handleIncertoDaPunicaoGm, handleEnviarGm, handleCancelarGm, handleSemJogoGm, handleEditarGm, handleMenuAlvoGm, handleModalAlvoGm, handleIncertoGm, modalDoAlvo, comTabelaAtual, alvoNovo };

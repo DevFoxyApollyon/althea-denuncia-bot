@@ -2,7 +2,6 @@ const { AttachmentBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const { CODIGOS_ESPERADOS, dmPausada, registrarErroDeDM, motivoDaFalha } = require('../utils/dmSegura');
 const Denuncia = require('../models/Denuncia');
 const { getConfig } = require('../utils/configCache');
-const fetch = require('node-fetch');
 const { escapeHtml, safeFileName, getHighestRole, buildZipBuffer } = require('../utils/exportUtils');
 const { buscarCanal } = require('../utils/denunciaMensagens');
 const { fecharEspelhos } = require('../utils/espelhos');
@@ -545,7 +544,7 @@ async function handleExportButton(interaction) {
         return;
       }
 
-      const buf = await res.buffer();
+      const buf = Buffer.from(await res.arrayBuffer());
 
       if (buf.length > EXPORT_CONSTANTS.MAX_SINGLE_DOWNLOAD_BYTES) {
         skippedLargeCount++;

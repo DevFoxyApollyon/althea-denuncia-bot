@@ -792,6 +792,9 @@ test('/tempban e /desbanir: o dono do bot usa sem o cargo; com a senha da Cadeia
 
 test('strikes: várias mensagens ao mesmo tempo somam todas, sem erro de versão; zerar limpa só aquele tipo', async () => {
   const Strike = require('../models/Strike');
+  // Espera os índices do model ficarem prontos: senão a criação deles continua depois do
+  // teste e falha quando a conexão fecha.
+  await Strike.init();
   const { somarStrike, zerarStrikes } = require('../utils/strikeWords');
   const message = { author: { id: '300000000000000501' }, guild: { id: '100000000000000501' } };
   // Strike de mais de 24 h sai na conta.

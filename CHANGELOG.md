@@ -6,6 +6,24 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.1.0] - 2026-11-30
+Manutenção: dependências na versão nova, código mais organizado e mais testes.
+
+### ✨ Novidades
+- Painel da ponte (`/admin`), lista **Esperando envio**: **Corrigir** (motivo com a tabela, tipo, tempo, avisos e o jogador que falta) e **Enviar ao jogo** direto pelo painel. O embed no Relatório de punições é atualizado junto.
+
+### 🔧 Correções
+- Links com domínio permitido só no caminho (`golpe.com/?youtube.com`) não passam mais no filtro de strike nem no campo Provas; o bot confere o domínio do link.
+- Link de canal de outro servidor pelo `ptb.discord.com` ou `canary.discord.com` agora é recusado nas Provas.
+- Download de anexo grande demais no AutoFinalizador para direito (antes, com o fetch nativo, virava erro de timeout).
+
+### ⚙️ Por dentro
+- Mongoose 9, Express 5, archiver 8, ESLint 10; `node-fetch` saiu (usa o `fetch` do Node). Precisa do Node 20.19 ou mais novo.
+- Agendador único para os jobs: uma rodada não começa por cima da anterior, erros ficam registrados e tudo para no desligamento.
+- Validações da denúncia e HTML do AutoFinalizador em arquivos próprios.
+- Consultas só de leitura mais leves (`lean` e só os campos usados).
+- Testes novos: strikes, validações da denúncia, AutoFinalizador e agendador.
+
 ## [4.0.0] - 2026-11-11
 Versão grande: a ponte com o jogo passa a ser só pela gamemode, com painel do dono, e o bot ganha mais estabilidade com o banco instável. Junta tudo da 3.13.0 com:
 

@@ -6,6 +6,7 @@
 // últimas 7 cópias; as mais antigas são apagadas. Para restaurar, veja
 // scripts/restaurar-backup.js.
 const zlib = require('zlib');
+const { agendar } = require('../utils/agendador');
 const { pipeline } = require('stream/promises');
 const { Readable } = require('stream');
 const mongoose = require('mongoose');
@@ -90,7 +91,7 @@ function iniciarBackupDoBanco(client = null) {
   setTimeout(async () => {
     const ultimaCopia = (await bucket().find({}).sort({ uploadDate: -1 }).limit(1).toArray().catch(() => []))[0];
     if (!ultimaCopia || Date.now() - new Date(ultimaCopia.uploadDate).getTime() >= INTERVALO_MS) await fazerComRepeticao(client);
-    setInterval(() => fazerComRepeticao(client), INTERVALO_MS).unref();
+    agendar('backupBanco', () => fazerComRepeticao(client), INTERVALO_MS);
   }, 60_000).unref();
 }
 

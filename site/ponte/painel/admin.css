@@ -371,3 +371,19 @@ ol.passos .dica { margin: 6px 0 0; }
 .paginas button[disabled] { opacity: .4; cursor: default; }
 /* Atividade recente: cabem 5; o resto rola dentro do cartão. */
 #atividade { max-height: 330px; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
+
+/* Correção de uma punição esperando envio (abre abaixo da linha). */
+tr.correcao > td { background: var(--elevada); padding: 14px 16px; white-space: normal; }
+.correcao-caixa { position: sticky; left: 16px; max-width: 100%; }
+.correcao-form { display: block; margin: 0 0 14px; padding: 0 0 14px; border-bottom: 1px solid var(--borda-forte); }
+.correcao-form h3 { margin: 0 0 8px; font-size: 15px; }
+.correcao-form .erro { margin: 0 0 8px; color: var(--perigo); }
+.correcao-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.correcao-campos label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; min-width: 0; white-space: normal; }
+.correcao-campos .correcao-motivo { grid-column: 1 / -1; }
+.correcao-campos input, .correcao-campos select { width: 100%; }
+.correcao-form .botoes, .correcao-rodape { margin-top: 10px; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  tr.correcao > td { display: block; text-align: left; padding: 12px 0; }
+  .correcao-caixa { position: static; width: auto !important; }
+}

@@ -7,7 +7,7 @@
 // O arquivo gerado contém os segredos do .env: não compartilhe nem suba no git.
 const fs = require('fs');
 const path = require('path');
-const archiver = require('archiver');
+const { ZipArchive } = require('archiver');
 
 const RAIZ = path.join(__dirname, '..');
 const SAIDA = path.join(RAIZ, 'althea-squarecloud.zip');
@@ -36,7 +36,7 @@ async function montar() {
   if (!subdominio) throw new Error('Defina SUBDOMAIN no arquivo squarecloud.app.');
   const siteUrl = `https://${subdominio}.squareweb.app`;
 
-  const zip = archiver('zip', { zlib: { level: 9 } });
+  const zip = new ZipArchive({ zlib: { level: 9 } });
   const pronto = new Promise((resolve, reject) => {
     const arquivo = fs.createWriteStream(SAIDA);
     arquivo.on('close', resolve);

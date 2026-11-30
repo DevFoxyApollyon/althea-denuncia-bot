@@ -262,7 +262,7 @@ function setupRankJobs(client) {
         try {
             const now = getBrasiliaDate();
             const { monthStart, monthEnd } = getMonthDates();
-            const configs = await Config.find({});
+            const configs = await Config.find({}, { guildId: 1, channels: 1 }).lean();
             
             for (const config of configs) {
                 if (!config.channels.log && !config.channels.topDaily) continue;

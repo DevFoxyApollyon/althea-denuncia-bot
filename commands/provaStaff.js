@@ -130,7 +130,7 @@ function lerFormulario(interaction) {
   const contas = require('../services/ponteSamp/validacao').separarContas(ler('id'));
   const motivo = ler('motivo');
   const provas = ler('provas');
-  let arquivos = [];
+  let arquivos;
   try { arquivos = [...(interaction.fields.getUploadedFiles('arquivos')?.values() ?? [])]; } catch { arquivos = []; }
 
   if (!contas.length) return { erro: '❌ Nenhum ID informado.' };
@@ -320,7 +320,7 @@ async function handleModalTempban(interaction) {
   const punicao = punicaoDoMotivo(regra);
   const quem = { id: interaction.user.id, nome: interaction.member?.displayName || interaction.user.username, em: new Date() };
 
-  let digitado = '';
+  let digitado;
   try { digitado = String(interaction.fields.getTextInputValue('link') || '').trim(); } catch { digitado = ''; }
   if (digitado) return tempbanPeloLink(interaction, digitado, { contas, motivo, quem });
 

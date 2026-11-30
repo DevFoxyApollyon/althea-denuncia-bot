@@ -19,7 +19,7 @@ Projeto criado para **uso real em produção**, com foco em **estabilidade, orga
 
 | Versão | Stack | Tecnologias |
 |--------|-------|-------------|
-| **v4.0.0** | **Node.js** (>= 18) | **discord.js v14**, **MongoDB**, **Mongoose**, **release** |
+| **v4.1.0** | **Node.js** (>= 20.19) | **discord.js v14**, **MongoDB**, **Mongoose**, **release** |
 
 ---
 
@@ -231,7 +231,7 @@ tem o seu prazo em `utils/retencaoDados.js`.
 
 ## 🧠 Tecnologias Utilizadas
 
-- Node.js 18+
+- Node.js 20.19+
 - discord.js v14
 - MongoDB + Mongoose
 - PM2 (opcional)

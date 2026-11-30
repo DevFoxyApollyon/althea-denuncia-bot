@@ -1,4 +1,5 @@
 const Denuncia = require('../models/Denuncia');
+const { agendar, agendado } = require('../utils/agendador');
 const Config = require('../models/Config');
 const { MINUTOS_ANALISE_AUTOMATICA, MINUTOS_AVISO_REIVINDICACAO, analiseAutomaticaAtiva, minutosAnaliseAutomatica, avisoReivindicacaoAtivo, minutosAvisoReivindicacao } = require('../utils/esperas');
 const { CODIGOS_ESPERADOS, dmPausada, registrarErroDeDM } = require('../utils/dmSegura');
@@ -12,7 +13,6 @@ const AUTO_ANALYSIS_MESSAGE_TTL_MS = 5 * 60 * 1000;
 const CHECK_INTERVAL_MS = 60 * 1000;
 
 let running = false;
-let interval = null;
 
 async function fetchChannel(client, channelId) {
   if (!channelId) return null;
@@ -334,10 +334,8 @@ async function colocarReivindicacoesEmAnalise(client) {
 }
 
 function iniciarAvisoReivindicacao(client) {
-  if (interval) return;
-
-  setTimeout(() => verificarReivindicacoesSemAnalise(client), CHECK_INTERVAL_MS);
-  interval = setInterval(() => verificarReivindicacoesSemAnalise(client), CHECK_INTERVAL_MS);
+  if (agendado('avisoReivindicacao')) return;
+  agendar('avisoReivindicacao', () => verificarReivindicacoesSemAnalise(client), CHECK_INTERVAL_MS, { atrasoInicialMs: CHECK_INTERVAL_MS });
 }
 
 module.exports = { iniciarAvisoReivindicacao, verificarReivindicacoesSemAnalise };

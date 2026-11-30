@@ -1,4 +1,5 @@
 const chalk = require('chalk');
+const { agendar } = require('../utils/agendador');
 const { createLog } = require('../utils/logger');
 const Usuarios = require('../models/Usuario');
 const { extrairContaDoNickname } = require('../utils/nickUtils');
@@ -272,8 +273,8 @@ function iniciarPoller(client) {
     log.info(chalk.magenta(`Poller iniciado. Verificando a cada ${chalk.bold('5 minutos')}.`));
 
     return repararContasComDiscordId(client).then(() => {
-        verificarNicknames(client);
-        setInterval(() => verificarNicknames(client), INTERVALO_MS);
+        // Pelo agendador: uma volta longa (muitos servidores) não começa outra por cima.
+        agendar('nicknamePoller', () => verificarNicknames(client), INTERVALO_MS, { atrasoInicialMs: 0 });
     });
 }
 
