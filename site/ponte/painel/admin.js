@@ -440,6 +440,93 @@ function cartaoDeStatus(s) {
     pausar && el('footer', {}, pausar));
 }
 
+// Envia ao jogo pelo painel; o embed no Relatório de punições é atualizado pelo bot.
+async function enviarPeloPainel(p) {
+  if (!confirm(`Enviar ao jogo a punição de ${p.acusado}? A gamemode aplica na próxima busca.`)) return;
+  try {
+    const r = await post(`/esperando/${p.id}/enviar`);
+    // Recarregar limpa o aviso: ele vem depois.
+    await carregar('geral');
+    aviso(`Enviada ao jogo: ${r.pedidos} pedido(s)${r.teste ? ' (modo teste)' : ''}. O embed no Discord foi atualizado.`);
+  } catch (e) { aviso(e.message); }
+}
+
+// Linha de correção logo abaixo da punição: um formulário por jogador, com a tabela de motivos.
+async function abrirCorrecao(tr, p) {
+  const aberta = tr.nextElementSibling;
+  if (aberta?.classList.contains('correcao')) { aberta.remove(); return; }
+  const td = el('td', { colspan: '7' }, 'Carregando…');
+  const linhaCorrecao = el('tr', { classe: 'correcao' }, td);
+  tr.after(linhaCorrecao);
+  let dados;
+  try { dados = await api(`/esperando/${p.id}/editar`); } catch (e) { td.replaceChildren(e.message); return; }
+
+  const idLista = `motivos-${p.id}`;
+  const lista = el('datalist', { id: idLista }, dados.tabela.map(t => el('option', { value: t.nome })));
+  const daTabela = (nome) => dados.tabela.find(t => t.nome.toLowerCase() === String(nome || '').trim().toLowerCase());
+
+  const formularios = dados.alvos.map(a => {
+    const novo = a.id === 'novo';
+    const conta = novo ? el('input', { name: 'conta', placeholder: 'Ex.: 1270101 ou 1270101+360429', required: 'required', maxlength: '100' }) : null;
+    const tipo = el('select', { name: 'tipo' }, ['ban', 'cadeia'].map(v => el('option', { value: v, ...(a.tipo === v ? { selected: 'selected' } : {}) }, v)));
+    const tempo = el('input', { name: 'tempo', type: 'number', min: '0', max: '99999', value: String(a.tempo), required: 'required' });
+    const avisos = el('input', { name: 'avisos', type: 'number', min: '0', max: '99', value: String(a.avisos) });
+    const motivo = el('input', { name: 'motivo', list: idLista, maxlength: '60', value: a.motivo, required: 'required', autocomplete: 'off' });
+    // Motivo da tabela: tipo, tempo e avisos vêm dela.
+    const aplicarTabela = () => {
+      const t = daTabela(motivo.value);
+      if (!t) return;
+      tipo.value = t.tipo; tempo.value = String(t.tempo); avisos.value = String(t.avisos);
+    };
+    motivo.addEventListener('change', aplicarTabela);
+    const sugestao = a.sugestao && a.sugestao.toLowerCase() !== a.motivo.toLowerCase()
+      ? el('p', { classe: 'dica' }, `Motivo fora da tabela. Você quis dizer ${a.sugestao}? `,
+        el('button', { type: 'button', classe: 'pequeno', onclick: () => { motivo.value = a.sugestao; aplicarTabela(); } }, 'Usar'))
+      : null;
+    const salvar = el('button', { type: 'submit', classe: 'primario' }, 'Salvar');
+    const form = el('form', { classe: 'correcao-form' },
+      el('h3', {}, novo ? 'Adicionar o jogador' : `Conta ${a.conta || '—'}${a.nick ? ` · ${a.nick}` : ''}`),
+      a.problema ? el('p', { classe: 'erro' }, `⚠️ ${a.problema}`) : null,
+      el('div', { classe: 'correcao-campos' },
+        conta && el('label', {}, 'ID da conta', conta),
+        el('label', {}, 'Tipo', tipo),
+        el('label', { title: 'Ban: dias (0 = permanente). Cadeia: minutos.' }, 'Tempo', tempo),
+        el('label', {}, 'Avisos', avisos),
+        el('label', { classe: 'correcao-motivo' }, 'Motivo ([DC] é colocado sozinho)', motivo)),
+      el('p', { classe: 'dica' }, 'Tempo: ban em dias (0 = permanente), cadeia em minutos. Motivo da tabela preenche tipo, tempo e avisos.'),
+      sugestao,
+      el('div', { classe: 'botoes' }, salvar));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      salvar.disabled = true;
+      try {
+        const r = await post(`/esperando/${p.id}/alvo/${a.id}`, {
+          versao: dados.versao, conta: conta?.value || '', tipo: tipo.value, tempo: tempo.value, avisos: avisos.value, motivo: motivo.value
+        });
+        aviso(r.aviso ? `Salvo. Ainda não dá para enviar: ${r.aviso}` : 'Salvo. O embed no Discord foi atualizado.');
+        tr.children[2].textContent = r.aviso ? r.aviso.replace(/^[^:]+: /, '') : 'corrigida: pronta para enviar';
+        linhaCorrecao.remove();
+        await abrirCorrecao(tr, p);
+      } catch (erro) { aviso(erro.message); salvar.disabled = false; }
+    });
+    return form;
+  });
+
+  // A tabela rola para o lado: a caixa fica presa à esquerda, com a largura da área visível.
+  const caixa = el('div', { classe: 'correcao-caixa' });
+  const rolagem = tr.closest('.tabela-rolagem');
+  if (rolagem) caixa.style.width = `${Math.max(260, rolagem.clientWidth - 32)}px`;
+  td.replaceChildren(caixa);
+  caixa.replaceChildren(...[
+    lista,
+    dados.motivoDenuncia && el('p', { classe: 'dica' }, `Motivo da denúncia: ${dados.motivoDenuncia}`),
+    ...formularios,
+    el('div', { classe: 'botoes correcao-rodape' },
+      el('button', { type: 'button', onclick: () => linhaCorrecao.remove() }, 'Fechar'),
+      el('button', { type: 'button', classe: 'primario', onclick: () => enviarPeloPainel(p) }, 'Enviar ao jogo'))
+  ].filter(Boolean));
+}
+
 // Lista das punições esperando envio de um servidor (abre pelo "N esperando envio").
 async function abrirEsperando(s) {
   const painel = $('#esperando-painel');
@@ -462,6 +549,14 @@ async function abrirEsperando(s) {
       );
       const celulaLink = tr.children[5];
       celulaLink.replaceChildren(p.link ? el('a', { href: p.link, target: '_blank', rel: 'noopener' }, 'Abrir') : '—');
+      if (dono) {
+        // Corrigir e enviar ao jogo direto daqui (os mesmos Editar e Enviar ao jogo do embed).
+        const botoes = tr.lastElementChild;
+        botoes.prepend(
+          el('button', { type: 'button', onclick: () => abrirCorrecao(tr, p) }, 'Corrigir'),
+          el('button', { type: 'button', classe: 'primario', onclick: () => enviarPeloPainel(p) }, 'Enviar ao jogo')
+        );
+      }
       return tr;
     }) : [el('tr', {}, el('td', { colspan: '7' }, 'Nenhuma punição esperando envio.'))]));
     rotularTabelas(painel);

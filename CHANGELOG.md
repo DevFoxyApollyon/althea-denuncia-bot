@@ -9,6 +9,9 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 ## [4.1.0] - 2026-11-30
 Manutenção: dependências na versão nova, código mais organizado e mais testes.
 
+### ✨ Novidades
+- Painel da ponte (`/admin`), lista **Esperando envio**: **Corrigir** (motivo com a tabela, tipo, tempo, avisos e o jogador que falta) e **Enviar ao jogo** direto pelo painel. O embed no Relatório de punições é atualizado junto.
+
 ### 🔧 Correções
 - Links com domínio permitido só no caminho (`golpe.com/?youtube.com`) não passam mais no filtro de strike nem no campo Provas; o bot confere o domínio do link.
 - Link de canal de outro servidor pelo `ptb.discord.com` ou `canary.discord.com` agora é recusado nas Provas.

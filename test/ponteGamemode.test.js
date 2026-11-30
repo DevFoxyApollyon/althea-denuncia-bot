@@ -2124,6 +2124,46 @@ test('/admin esperando envio: lista o que está parado e por quê; o dono cancel
   });
 });
 
+test('/admin esperando envio: o dono corrige o motivo e envia ao jogo pelo painel', async () => {
+  process.env.OWNER_DISCORD_ID = DONO;
+  const guildId = '100000000000000995';
+  await guildGm(guildId);
+  const errada = await punicaoAceita(guildId, [{ contaId: '8', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'saaav', regra: '' }]);
+  const vazia = await punicaoAceita(guildId, []);
+  await comAdmin(async (pedir) => {
+    assert.equal((await pedir(`/esperando/${errada._id}/editar`, { usuario: '123' })).status, 404, 'só o dono');
+    const dados = (await pedir(`/esperando/${errada._id}/editar`)).corpo;
+    assert.equal(dados.alvos.length, 1);
+    assert.match(dados.alvos[0].problema, /fora da tabela/);
+    assert.ok(dados.tabela.some(t => t.nome === 'SAAV'), 'manda a tabela para escolher');
+    const { csrf } = (await pedir('/csrf')).corpo;
+
+    // Enviar com o motivo errado: recusa, a punição continua esperando.
+    assert.equal((await pedir(`/esperando/${errada._id}/enviar`, { metodo: 'POST', csrf })).status, 409);
+    // Versão velha: recusa (alguém mexeu antes).
+    const velha = await pedir(`/esperando/${errada._id}/alvo/${dados.alvos[0].id}`, { metodo: 'POST', csrf, corpo: { versao: dados.versao - 1, tipo: 'ban', tempo: '3', avisos: '1', motivo: 'SAAV' } });
+    assert.equal(velha.status, 409);
+    const salvo = await pedir(`/esperando/${errada._id}/alvo/${dados.alvos[0].id}`, { metodo: 'POST', csrf, corpo: { versao: dados.versao, tipo: 'ban', tempo: '3', avisos: '1', motivo: 'SAAV' } });
+    assert.equal(salvo.corpo.ok, true);
+    assert.equal(salvo.corpo.aviso, '');
+    assert.equal((await m.PontePunicao.findById(errada._id).lean()).alvos[0].motivo, 'SAAV');
+
+    const enviada = await pedir(`/esperando/${errada._id}/enviar`, { metodo: 'POST', csrf });
+    assert.equal(enviada.corpo.ok, true);
+    assert.equal(enviada.corpo.pedidos, 1);
+    assert.equal((await m.PontePunicao.findById(errada._id).lean()).status, 'executando');
+    assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: errada._id, status: 'aprovado' }), 1);
+    assert.equal((await pedir(`/esperando/${errada._id}/enviar`, { metodo: 'POST', csrf })).status, 409, 'não envia duas vezes');
+
+    // Sem jogador: o painel adiciona pelo ID da conta.
+    const semJogador = (await pedir(`/esperando/${vazia._id}/editar`)).corpo;
+    assert.equal(semJogador.alvos[0].id, 'novo');
+    const adicionado = await pedir(`/esperando/${vazia._id}/alvo/novo`, { metodo: 'POST', csrf, corpo: { versao: semJogador.versao, conta: '91+92', tipo: 'ban', tempo: '3', avisos: '1', motivo: 'SAAV' } });
+    assert.equal(adicionado.corpo.ok, true);
+    assert.deepEqual((await m.PontePunicao.findById(vazia._id).lean()).alvos.map(a => a.contaId), ['91', '92']);
+  });
+});
+
 test('IDs com espaço ou parênteses viram jogadores; punição sem jogador é refeita; "Sem ir ao jogo" fecha sem gamemode', async () => {
   const { separarContas } = require('../services/ponteSamp/validacao');
   assert.deepEqual(separarContas('(8285 708579 1154255)'), ['8285', '708579', '1154255']);

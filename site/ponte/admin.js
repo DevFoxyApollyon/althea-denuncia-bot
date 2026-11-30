@@ -234,7 +234,7 @@ function criarAdmin({ client, config, log, arquivoEnv }) {
       const ativos = (p.alvos || []).filter(a => !a.removido);
       const ultimo = pedidos.find(x => String(x.punicaoId) === String(p._id));
       const erro = ativos.map(a => pedidoDoAlvo(a, servidor).erro).find(Boolean);
-      const motivo = !ativos.length ? 'sem jogador: adicione no Editar'
+      const motivo = !ativos.length ? 'sem jogador: adicione no Corrigir (ou no Editar do embed)'
         : erro ? erro.replace(/^[^:]+: /, '')
           : ultimo ? `última tentativa: ${ultimo.status}${ultimo.codigo ? ` (${ultimo.codigo})` : ''}`
             : 'nunca foi enviada';
@@ -266,6 +266,62 @@ function criarAdmin({ client, config, log, arquivoEnv }) {
     const r = await require('../../services/ponteSamp/discordGm').limparFila({ client, guildId, staff });
     log?.info?.(`Fila da ponte limpa em ${guildId} pelo dono: ${r.tiradas} punição(ões).`);
     res.json({ ok: true, tiradas: r.tiradas });
+  }));
+
+  // Corrigir pelo painel (o mesmo "Editar" do embed): os jogadores da punição com o que
+  // impede o envio, e a tabela de motivos para escolher.
+  router.get('/api/esperando/:punicaoId/editar', soDono, rota(async (req, res) => {
+    if (!idValido(req.params.punicaoId)) return res.status(400).json({ erro: 'ID inválido.' });
+    const punicao = await PontePunicao.findById(req.params.punicaoId).lean();
+    if (!punicao) return res.status(404).json({ erro: 'Punição não encontrada.' });
+    if (punicao.status !== 'aceita') return res.status(409).json({ erro: 'Esta punição não está mais esperando envio.' });
+    const gm = require('../../services/ponteSamp/discordGm');
+    const { comTabelaAtual, alvoNovo } = require('../../Handlers/ponteGamemode');
+    const { tabela } = await require('../../services/ponteSamp/motivos').obterTabela().catch(() => ({ tabela: [] }));
+    const servidor = await PonteServidor.findOne({ guildId: punicao.guildId }).lean();
+    const ativos = gm.alvosAtivos(punicao);
+    const alvos = ativos.length ? await Promise.all(ativos.map(comTabelaAtual)) : [alvoNovo(punicao)];
+    res.json({
+      id: String(punicao._id), versao: punicao.versao, acusado: punicao.msgDiscord?.acusado || '',
+      motivoDenuncia: punicao.msgDiscord?.motivo || '', link: punicao.msgDiscord?.link || '',
+      alvos: alvos.map(a => ({
+        id: String(a._id), conta: a.contaId || '', nick: a.nick || '', tipo: a.cmd, tempo: Number(a.tempo) || 0, avisos: Number(a.avisos) || 0,
+        motivo: a.motivo || '', sugestao: a.sugestao || '',
+        problema: a._id === 'novo' ? 'sem jogador: informe o ID da conta' : (gm.pedidoDoAlvo(a, servidor).erro || '').replace(/^[^:]+: /, '')
+      })),
+      tabela: (tabela || []).filter(t => t.cmd !== 'registro').map(t => ({ nome: t.nome, tipo: t.cmd, tempo: t.tempo, avisos: t.avisos || 0 }))
+    });
+  }));
+
+  // Salvar a correção de um jogador. O embed no Relatório de punições é atualizado junto.
+  router.post('/api/esperando/:punicaoId/alvo/:alvoId', soDono, rota(async (req, res) => {
+    if (!idValido(req.params.punicaoId)) return res.status(400).json({ erro: 'ID inválido.' });
+    const alvoId = String(req.params.alvoId);
+    if (alvoId !== 'novo' && !idValido(alvoId)) return res.status(400).json({ erro: 'Jogador inválido.' });
+    const punicao = await PontePunicao.findById(req.params.punicaoId, { guildId: 1 }).lean();
+    if (!punicao) return res.status(404).json({ erro: 'Punição não encontrada.' });
+    const corpo = req.body || {};
+    const texto = (v, max) => String(v ?? '').slice(0, max);
+    const staff = { id: req.usuario.id, nome: `${req.usuario.nome || req.usuario.id} (painel)` };
+    const r = await require('../../services/ponteSamp/discordGm').editarAlvoGm({
+      client, punicaoId: punicao._id, guildId: punicao.guildId, alvoId, versao: Number(corpo.versao),
+      campos: { conta: texto(corpo.conta, 100), tipo: texto(corpo.tipo, 6), tempo: texto(corpo.tempo, 5), avisos: texto(corpo.avisos, 2), motivo: texto(corpo.motivo, 60) },
+      staff
+    });
+    if (r.erro) return res.status(409).json({ erro: r.erro });
+    res.json({ ok: true, versao: r.punicao.versao, aviso: r.aviso || '' });
+  }));
+
+  // Enviar ao jogo pelo painel (o mesmo botão "Enviar ao jogo" do embed).
+  router.post('/api/esperando/:punicaoId/enviar', soDono, rota(async (req, res) => {
+    if (!idValido(req.params.punicaoId)) return res.status(400).json({ erro: 'ID inválido.' });
+    const punicao = await PontePunicao.findById(req.params.punicaoId, { guildId: 1 }).lean();
+    if (!punicao) return res.status(404).json({ erro: 'Punição não encontrada.' });
+    const staff = { id: req.usuario.id, nome: `${req.usuario.nome || req.usuario.id} (painel)` };
+    const r = await require('../../services/ponteSamp/discordGm').enviarAoJogo({ client, punicaoId: punicao._id, guildId: punicao.guildId, staff });
+    if (r.erro) return res.status(409).json({ erro: r.erro });
+    log?.info?.(`Punição ${punicao._id} enviada ao jogo pelo painel (${r.pedidos} pedido(s)).`);
+    res.json({ ok: true, pedidos: r.pedidos, teste: !!r.teste });
   }));
 
   // Aceitar pelo painel sem mandar ao jogo (o mesmo botão "Sem ir ao jogo" do embed).
