@@ -83,7 +83,13 @@ async function enviarAnexosEspelho(threadEspelho, message, log) {
                 }).catch(fallbackError => log.warn(`Não foi possível enviar o link do anexo ${nome}: ${fallbackError.message}`));
                 continue;
             }
-            log.warn(`Não foi possível espelhar o anexo ${nome}: ${error.message}`);
+            // Download ou upload demorou demais (rede limitada) ou caiu: o espelho fica com o
+            // link do arquivo, em vez de ficar sem nada.
+            log.warn(`Não foi possível espelhar o anexo ${nome}: ${error.message}. Vai o link no lugar.`);
+            await threadEspelho.send({
+                content: `📎 Não deu para copiar o arquivo **${nome}** agora. Link: ${attachment.url}`,
+                allowedMentions: { parse: [] },
+            }).catch(fallbackError => log.warn(`Não foi possível enviar o link do anexo ${nome}: ${fallbackError.message}`));
         }
     }
 }

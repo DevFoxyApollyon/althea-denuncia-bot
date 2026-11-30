@@ -15,6 +15,7 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ### 🔧 Correções
 - AutoFinalizador e exportação: "ZipArchive is not a constructor" na hospedagem. O zip agora sai com o archiver 8 ou com o 7 (`utils/zip.js`).
+- Vídeos grandes com a rede da hospedagem limitada: prazo do Discord de 15 s para 60 s (espelho e ZIP do AutoFinalizador); anexo que não copia vai como link no espelho, em vez de sumir.
 - Poller de apelidos: o apelido colocado pelo bot de registro nunca era lido (o laço recebia o par da Collection, não a entrada). Agora as contas novas entram pelo registro de auditoria, como era a ideia.
 
 ### ⚙️ Por dentro

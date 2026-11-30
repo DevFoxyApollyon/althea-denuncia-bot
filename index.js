@@ -59,7 +59,10 @@ const client = new Client({
         // Tópicos arquivados (milhares nos servidores) saem do cache depois de 4 h; o bot
         // busca de novo quando precisa.
         threads: { interval: 3600, lifetime: 14400 }
-    }
+    },
+    // O padrão do discord.js é desistir em 15 s. Vídeo grande (espelho dos tópicos, ZIP do
+    // AutoFinalizador) com a rede da hospedagem limitada não sobe nesse tempo: dá 60 s.
+    rest: { timeout: 60_000 }
 });
 
 let servidorDoSite = null;
