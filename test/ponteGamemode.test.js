@@ -297,7 +297,8 @@ test('autenticação: sig ausente, relógio, nonce repetido e corpo alterado', a
   assert.equal(semSig.status, 401);
   assert.equal(semSig.corpo.codigo, 'ASSINATURA');
 
-  for (const desvio of [61, -61]) {
+  // 65 s (não 61): se o segundo virar entre o teste e o servidor, 61 vira 60 e passa.
+  for (const desvio of [65, -65]) {
     const r = await chamar(conexao, segredo, '/pedidos', { ts: Math.floor(Date.now() / 1000) + desvio });
     assert.equal(r.status, 401);
     assert.equal(r.corpo.codigo, 'RELOGIO');

@@ -207,7 +207,10 @@ function mbStr(bytes) {
 }
 
 function msStr(ms) {
-    return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+    if (ms < 1000) return `${ms}ms`;
+    if (ms < 60 * 1000) return `${(ms / 1000).toFixed(1)}s`;
+    if (ms < 60 * 60 * 1000) return `${Math.round(ms / 60000)} min`;
+    return `${+(ms / 3600000).toFixed(1)} h`;
 }
 
 function logMemoria(label = '') {
@@ -942,6 +945,22 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
 
 let cicloContador = 0;
 
+// Denúncia que falha espera cada vez mais antes de tentar de novo: 30 min, 2 h e depois 6 h.
+// Sem isso, uma falha que se repete (ex.: o erro do ZIP) baixava os mesmos vídeos a cada
+// 3 minutos, por horas, e a hospedagem pausou o bot pelo tráfego.
+const ESPERAS_APOS_FALHA_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000, 6 * 60 * 60 * 1000];
+const esperaAposFalha = new Map(); // denunciaId → { falhas, proximaEm }
+
+function registrarFalha(denunciaId, agora = Date.now()) {
+    const falhas = (esperaAposFalha.get(denunciaId)?.falhas || 0) + 1;
+    const espera = ESPERAS_APOS_FALHA_MS[Math.min(falhas, ESPERAS_APOS_FALHA_MS.length) - 1];
+    if (esperaAposFalha.size > 1000) esperaAposFalha.delete(esperaAposFalha.keys().next().value);
+    esperaAposFalha.set(denunciaId, { falhas, proximaEm: agora + espera });
+    return espera;
+}
+
+const emEspera = (agora = Date.now()) => [...esperaAposFalha.entries()].filter(([, e]) => e.proximaEm > agora).map(([id]) => id);
+
 async function verificarEFinalizarDenuncias(client, signal = null) {
     const cicloId     = ++cicloContador;
     const cicloInicio = Date.now();
@@ -957,7 +976,9 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
     };
     const naFila = await Denuncia.countDocuments(filtroFila).catch(() => 0);
     const lote   = loteDaFila(naFila);
-    const denuncias  = await Denuncia.find(filtroFila)
+    // As que falharam há pouco ficam de fora até a hora da próxima tentativa.
+    const esperando = emEspera();
+    const denuncias  = await Denuncia.find(esperando.length ? { ...filtroFila, _id: { $nin: esperando } } : filtroFila)
     .sort({ dataCriacao: 1 })
     .limit(lote)
     .lean();
@@ -993,15 +1014,18 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
             const duracao = Date.now() - inicio;
             if (sucesso) {
                 finalizadas++;
+                esperaAposFalha.delete(String(denuncia._id));
                 log.success(`Finalizada em ${chalk.white(msStr(duracao))}`, itemMeta);
             } else {
                 erros++;
-                log.error(`Falha ao finalizar após ${chalk.white(msStr(duracao))}`, itemMeta);
+                const espera = registrarFalha(String(denuncia._id));
+                log.error(`Falha ao finalizar após ${chalk.white(msStr(duracao))} — nova tentativa em ${msStr(espera)}`, itemMeta);
             }
         } catch (err) {
             erros++;
             const duracao = Date.now() - inicio;
-            log.error(`Erro inesperado após ${msStr(duracao)} — ${err.message}`, itemMeta);
+            const espera = registrarFalha(String(denuncia._id));
+            log.error(`Erro inesperado após ${msStr(duracao)} — ${err.message} — nova tentativa em ${msStr(espera)}`, itemMeta);
         }
         await runGcComLog('pós-denuncia', itemMeta);
         if (i < denuncias.length - 1) await sleep(DELAY_ENTRE_ITENS_MS);
@@ -1065,4 +1089,4 @@ function iniciarAutoFinalizador(client) {
     return agendar('autoFinalizador', executar, INTERVALO_CICLO_MS, { atrasoInicialMs: 30 * 1000 });
 }
 
-module.exports = { iniciarAutoFinalizador, fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar };
+module.exports = { iniciarAutoFinalizador, fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar, registrarFalha, emEspera };

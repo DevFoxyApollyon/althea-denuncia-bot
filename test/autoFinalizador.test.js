@@ -122,3 +122,14 @@ test('zip: funciona com o archiver 8 (ZipArchive) e com o jeito do archiver 7 (f
   const { novoZip } = require('../utils/zip');
   assert.equal(typeof novoZip({}).append, 'function', 'archiver 8 instalado');
 });
+
+test('denúncia que falha espera cada vez mais: 30 min, 2 h, 6 h', () => {
+  const { registrarFalha, emEspera } = require('../jobs/autoFinalizador');
+  const agora = Date.now();
+  assert.equal(registrarFalha('d1', agora), 30 * 60 * 1000);
+  assert.equal(registrarFalha('d1', agora), 2 * 60 * 60 * 1000);
+  assert.equal(registrarFalha('d1', agora), 6 * 60 * 60 * 1000);
+  assert.equal(registrarFalha('d1', agora), 6 * 60 * 60 * 1000, 'fica em 6 h');
+  assert.ok(emEspera(agora).includes('d1'));
+  assert.ok(!emEspera(agora + 7 * 60 * 60 * 1000).includes('d1'), 'passou a espera: volta para a fila');
+});
