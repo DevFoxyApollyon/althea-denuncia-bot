@@ -216,7 +216,7 @@ const denunciaSchema = new mongoose.Schema({
   }
 });
 
-denunciaSchema.pre('save', function(next) {
+denunciaSchema.pre('save', function() {
   this.$locals.statusMudou = !this.isNew && this.isModified('status');
   if (this.isModified()) {
     const now = getBrasiliaDate();
@@ -225,7 +225,6 @@ denunciaSchema.pre('save', function(next) {
     }
     this.updatedAt = now;
   }
-  next();
 });
 
 denunciaSchema.index({ 'ultimaEdicao.data': 1 });

@@ -87,9 +87,8 @@ const configSchema = new mongoose.Schema({
   }
 });
 
-configSchema.pre('save', function(next) {
+configSchema.pre('save', function() {
   this.lastUpdated = Date.now();
-  next();
 });
 
 // Mantém o cache de utils/configCache.js coerente com o banco.

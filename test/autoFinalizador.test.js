@@ -90,3 +90,9 @@ test('HTML do registro escapa o conteúdo e traz os dados da denúncia', async (
   assert.ok(html.includes('Fulano_1'));
   assert.ok(html.includes('href="https://youtu.be/a"'));
 });
+
+test('zip do registro sai com o archiver 8', async () => {
+  const { buildZipBuffer } = require('../utils/exportUtils');
+  const zip = await buildZipBuffer([{ name: 'a.txt', content: Buffer.from('oi') }, { name: 'vazio.txt', content: null }]);
+  assert.equal(zip.subarray(0, 2).toString(), 'PK');
+});

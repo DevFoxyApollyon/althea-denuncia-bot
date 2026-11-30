@@ -148,9 +148,7 @@ test('salvar a Config invalida o cache', async () => {
 
   setConfig('42', { guildId: '42' });
   // Dispara os hooks pós-gravação sem precisar de banco.
-  await new Promise((resolve, reject) =>
-    Config.schema.s.hooks.execPost('save', doc, [doc], (erro) => (erro ? reject(erro) : resolve()))
-  );
+  await Config.schema.s.hooks.execPost('save', doc, [doc]);
   assert.equal(peekConfig('42'), null);
 });
 

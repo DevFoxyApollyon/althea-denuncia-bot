@@ -117,7 +117,7 @@ async function api(caminho, opcoes = {}) {
       signal: parar.signal
     });
   } catch (erro) {
-    throw new Error(erro.name === 'AbortError' ? 'O servidor demorou para responder. Tente de novo em instantes.' : 'Sem conexão com o servidor.');
+    throw new Error(erro.name === 'AbortError' ? 'O servidor demorou para responder. Tente de novo em instantes.' : 'Sem conexão com o servidor.', { cause: erro });
   } finally {
     clearTimeout(relogio);
   }

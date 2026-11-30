@@ -129,7 +129,7 @@ async function fetchBufferComTimeout(url, timeout = EXPORT.FETCH_TIMEOUT_MS, sig
         return { ok: true, headers: res.headers, buffer, tooLarge: false };
     } catch (error) {
         if (error.name === 'AbortError') {
-            throw new Error(signalPai?.aborted ? 'Download abortado: timeout global do ciclo' : `Timeout após ${timeout}ms`);
+            throw new Error(signalPai?.aborted ? 'Download abortado: timeout global do ciclo' : `Timeout após ${timeout}ms`, { cause: error });
         }
         throw error;
     } finally {
@@ -360,7 +360,7 @@ async function enviarParteComSplit(items, meta, ctx) {
                 `upload deste servidor — dividindo em partes menores e tentando novamente.`,
                 meta
             );
-            buf = null;
+            buf = null; // eslint-disable-line no-useless-assignment -- solta o buffer para o GC
             zipAttachment.attachment = null;
             zipAttachment = null;
 
@@ -386,7 +386,7 @@ async function enviarParteComSplit(items, meta, ctx) {
     for (const item of items) item.content = null;
     zipAttachment.attachment = null;
     zipAttachment = null;
-    buf = null;
+    buf = null; // eslint-disable-line no-useless-assignment -- solta o buffer para o GC
     await runGcComLog(`pós-parte-${numeroParte}`, meta);
 }
 
