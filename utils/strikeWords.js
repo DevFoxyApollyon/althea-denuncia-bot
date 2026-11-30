@@ -124,6 +124,17 @@ const DOMINIOS_PERMITIDOS = [
   'media.discordapp.net',
 ];
 
+// Confere o domínio do link, não o texto todo: "site.com/?youtube.com" não passa mais.
+function linkPermitido(link) {
+  let host;
+  try {
+    host = new URL(/^https?:\/\//.test(link) ? link : `http://${link}`).hostname.replace(/^www\./, '');
+  } catch {
+    return false;
+  }
+  return DOMINIOS_PERMITIDOS.some(dom => host === dom || host.endsWith(`.${dom}`));
+}
+
 function contemLinkProibido(texto) {
   if (!texto) return false;
   const lower = texto.toLowerCase();
@@ -134,7 +145,7 @@ function contemLinkProibido(texto) {
   const links = lower.match(REGEX_LINK_GENERICO);
   if (!links) return false;
 
-  return links.some(link => !DOMINIOS_PERMITIDOS.some(dom => link.includes(dom)));
+  return links.some(link => !linkPermitido(link));
 }
 
 function linkProibidoUsado(texto) {
@@ -150,7 +161,7 @@ function linkProibidoUsado(texto) {
   const links = lower.match(REGEX_LINK_GENERICO);
   if (!links) return null;
 
-  return links.find(link => !DOMINIOS_PERMITIDOS.some(dom => link.includes(dom))) || null;
+  return links.find(link => !linkPermitido(link)) || null;
 }
 
 function extrairLinkMensagemEncaminhada(message) {

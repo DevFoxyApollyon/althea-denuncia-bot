@@ -1,0 +1,92 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { fecharConexoes } = require('./helpers/env');
+const { fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar } = require('../jobs/autoFinalizador');
+
+let servidor;
+let base;
+
+test.before(async () => {
+  servidor = http.createServer((req, res) => {
+    if (req.url === '/pequeno') return res.end(Buffer.from('ola mundo'));
+    if (req.url === '/grande') {
+      res.writeHead(200);
+      for (let i = 0; i < 10; i++) res.write(Buffer.alloc(1024, 1));
+      return res.end();
+    }
+    if (req.url === '/declarado') {
+      res.writeHead(200, { 'content-length': '99999' });
+      return res.end(Buffer.alloc(10));
+    }
+    if (req.url === '/lento') return setTimeout(() => res.end('tarde'), 2000);
+    res.writeHead(404); res.end();
+  });
+  await new Promise(resolve => servidor.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${servidor.address().port}`;
+});
+
+test.after(async () => {
+  servidor.closeAllConnections?.();
+  await new Promise(resolve => servidor.close(resolve));
+  await fecharConexoes();
+});
+
+test('baixa o arquivo inteiro com o fetch nativo', async () => {
+  const r = await fetchBufferComTimeout(`${base}/pequeno`, 2000, null, 1024);
+  assert.equal(r.ok, true);
+  assert.equal(r.buffer.toString(), 'ola mundo');
+});
+
+test('para o download que passa do limite de tamanho', async () => {
+  const r = await fetchBufferComTimeout(`${base}/grande`, 2000, null, 4096);
+  assert.equal(r.ok, false);
+  assert.equal(r.tooLarge, true);
+});
+
+test('recusa logo pelo content-length declarado', async () => {
+  const r = await fetchBufferComTimeout(`${base}/declarado`, 2000, null, 1000);
+  assert.equal(r.tooLarge, true);
+});
+
+test('resposta de erro não é download', async () => {
+  const r = await fetchBufferComTimeout(`${base}/nada`, 2000, null, 1024);
+  assert.equal(r.ok, false);
+  assert.equal(r.tooLarge, false);
+});
+
+test('dá timeout no download lento', async () => {
+  await assert.rejects(fetchBufferComTimeout(`${base}/lento`, 200, null, 1024), /Timeout após 200ms/);
+});
+
+test('o ciclo inteiro abortado cancela o download', async () => {
+  const pai = new AbortController();
+  setTimeout(() => pai.abort(), 100);
+  await assert.rejects(fetchBufferComTimeout(`${base}/lento`, 5000, pai.signal, 1024), /timeout global do ciclo/);
+});
+
+test('lote cresce com o tamanho da fila', () => {
+  assert.equal(loteDaFila(0), 1);
+  assert.equal(loteDaFila(30), 1);
+  assert.equal(loteDaFila(31), 2);
+  assert.equal(loteDaFila(101), 3);
+});
+
+test('avatar fica guardado pelo endereço', () => {
+  assert.equal(avatarGuardado('https://cdn/a.png'), null);
+  guardarAvatar('https://cdn/a.png', Buffer.from('x'));
+  assert.equal(avatarGuardado('https://cdn/a.png').toString(), 'x');
+});
+
+test('HTML do registro escapa o conteúdo e traz os dados da denúncia', async () => {
+  const { generateHtmlString, makeStatusMeta } = require('../utils/htmlFinalizador');
+  assert.equal(makeStatusMeta('aceita').label, 'ACEITA');
+  const autor = { id: '1', tag: 'staff#0', username: 'staff', bot: false, displayAvatarURL: () => '' };
+  const msg = { id: '10', author: autor, content: '<script>x</script> https://youtu.be/a', createdAt: new Date(), attachments: new Map(), embeds: [] };
+  const thread = { id: '5', name: 'denuncia <b>', guild: { name: 'G', iconURL: () => null } };
+  const html = await generateHtmlString(thread, { messageId: '77', denunciante: 'Ana', criadoPor: '2', acusado: 'Fulano_1', motivo: 'hack', provas: '', status: 'aceita' }, 'staff#0', true, [msg], new Map(), new Map(), new Map());
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(!html.includes('<script>x</script>'));
+  assert.ok(html.includes('Fulano_1'));
+  assert.ok(html.includes('href="https://youtu.be/a"'));
+});

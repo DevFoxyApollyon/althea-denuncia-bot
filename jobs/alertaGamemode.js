@@ -7,6 +7,7 @@
 // voltou. A marca fica no banco (alertaOfflineEm), então um reinício do bot não
 // repete o aviso.
 const { EmbedBuilder } = require('discord.js');
+const { agendar } = require('../utils/agendador');
 const PonteConexaoGm = require('../models/PonteConexaoGm');
 const PonteServidor = require('../models/PonteServidor');
 const PonteUso = require('../models/PonteUso');
@@ -112,7 +113,7 @@ async function conferirGamemodes(client, agora = Date.now()) {
 }
 
 function iniciarAlertaGamemode(client) {
-  setInterval(() => conferirGamemodes(client), INTERVALO_MS).unref();
+  agendar('alertaGamemode', () => conferirGamemodes(client), INTERVALO_MS);
 }
 
 module.exports = { OFFLINE_MS, conferirGamemodes, iniciarAlertaGamemode };

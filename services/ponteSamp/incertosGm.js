@@ -2,6 +2,7 @@
 // ERRO_GAMEMODE/TIMEOUT_GAMEMODE. Não se sabe se foram aplicados, então nunca
 // voltam sozinhos: o Log Admin recebe dois botões e um responsável decide.
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { agendar, agendado } = require('../../utils/agendador');
 const PontePedidoGm = require('../../models/PontePedidoGm');
 const PontePunicao = require('../../models/PontePunicao');
 const PonteConexaoGm = require('../../models/PonteConexaoGm');
@@ -21,7 +22,6 @@ const BOTAO_INCERTO_OK = 'ponte_gm_incerto_ok:';
 const BOTAO_INCERTO_REENVIAR = 'ponte_gm_incerto_reenviar:';
 const VERIFICAR_MS = 30 * 1000;
 
-let intervalo = null;
 
 function mensagemDoIncerto(pedido, punicao, resolvido = null) {
   const embed = new EmbedBuilder()
@@ -202,11 +202,8 @@ async function resolverIncertosDaPunicao({ client = null, punicaoId, guildId, st
 }
 
 function iniciarJobGamemode(client) {
-  if (intervalo || !ponteLigada()) return;
-  intervalo = setInterval(() => {
-    verificarIncertos(client).catch(erro => log.warn('Verificação de pedidos incertos falhou: ' + erro.message));
-  }, VERIFICAR_MS);
-  intervalo.unref?.();
+  if (agendado('incertosGm') || !ponteLigada()) return;
+  agendar('incertosGm', () => verificarIncertos(client).catch(erro => log.warn('Verificação de pedidos incertos falhou: ' + erro.message)), VERIFICAR_MS);
   log.info('Verificação de pedidos incertos da gamemode ligada (a cada 30 s).');
 }
 

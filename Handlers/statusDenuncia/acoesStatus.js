@@ -139,7 +139,7 @@ async function handleStatusButton(interaction, status) {
     );
 
     if (!denuncia) {
-      const exists = await Denuncia.findOne({ threadId: interaction.channel.id });
+      const exists = await Denuncia.exists({ threadId: interaction.channel.id });
       if (!exists) {
         await safeReplyOrEdit(interaction, {
           content: '❌ Não foi possível encontrar uma denúncia neste canal.',

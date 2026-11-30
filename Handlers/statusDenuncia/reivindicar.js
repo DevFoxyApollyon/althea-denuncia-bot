@@ -100,7 +100,7 @@ async function handleClaimButton(interaction) {
     );
 
     if (!denuncia) {
-      const exists = await Denuncia.findOne({ threadId: interaction.channel.id });
+      const exists = await Denuncia.exists({ threadId: interaction.channel.id });
       if (!exists) {
         await safeReplyOrEdit(interaction, {
           content: '❌ Não foi possível encontrar uma denúncia neste canal.',
@@ -108,7 +108,7 @@ async function handleClaimButton(interaction) {
         return;
       }
 
-      const claimedDenuncia = await Denuncia.findOne({ threadId: interaction.channel.id }).sort({ createdAt: -1 });
+      const claimedDenuncia = await Denuncia.findOne({ threadId: interaction.channel.id }, { claimedBy: 1 }).sort({ createdAt: -1 }).lean();
 
       if (claimedDenuncia?.claimedBy === interaction.user.id) {
         await safeReplyOrEdit(interaction, { content: '❌ Você já reivindicou esta denúncia.' });

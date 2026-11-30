@@ -6,6 +6,7 @@
 // e arquivado junto com o tópico da denúncia, e uma limpeza periódica fecha os
 // que ficaram para trás.
 const Denuncia = require('../models/Denuncia');
+const { agendar } = require('./agendador');
 const Config = require('../models/Config');
 const { buscarCanal } = require('./denunciaMensagens');
 
@@ -203,21 +204,8 @@ async function resumoDosTopicos(client, { forcar = false } = {}) {
 }
 
 function iniciarLimpezaDeEspelhos(client) {
-  let rodando = false;
-  const rodar = async () => {
-    if (rodando) return;
-    rodando = true;
-    try {
-      await limparEspelhosAbertos(client);
-    } catch (erro) {
-      console.warn(`[Espelhos] Falha na limpeza dos tópicos espelho: ${erro.message}`);
-    } finally {
-      rodando = false;
-    }
-  };
-
-  setTimeout(rodar, ESPERA_INICIAL_MS).unref?.();
-  setInterval(rodar, INTERVALO_DA_LIMPEZA_MS).unref?.();
+  const rodar = () => limparEspelhosAbertos(client).catch(erro => console.warn(`[Espelhos] Falha na limpeza dos tópicos espelho: ${erro.message}`));
+  agendar('limpezaEspelhos', rodar, INTERVALO_DA_LIMPEZA_MS, { atrasoInicialMs: ESPERA_INICIAL_MS });
 }
 
 module.exports = { ARQUIVAR_APOS_MINUTOS, fecharEspelhos, reabrirEspelho, limparEspelhosAbertos, resumoDosTopicos, iniciarLimpezaDeEspelhos, destinoDoEspelho };

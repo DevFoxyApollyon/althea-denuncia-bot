@@ -207,6 +207,7 @@ async function gracefulShutdown(signal, exitCode = 0) {
     log.warn(`Sinal ${signal} recebido. Encerrando bot com segurança...`);
     try {
         servidorDoSite?.close();
+        require('./utils/agendador').pararTodos();
         advancedMonitor.destroy();
         client.destroy();
         if (secondaryConnection.readyState === 1) {
