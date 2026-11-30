@@ -259,7 +259,7 @@ function buildRankFields(slice, offset) {
 }
 
 function buildEmbed(data, page, totalPages, expiresAt) {
-  const { actions, totals, daily, qualidade, period, label } = data;
+  const { actions, totals, qualidade, period, label } = data;
   const offset = page * CONFIG.itemsPerPage;
   const slice = actions.slice(offset, offset + CONFIG.itemsPerPage);
 

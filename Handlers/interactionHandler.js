@@ -191,7 +191,7 @@ async function handleGlobalExemptUsersSubmit(interaction) {
 
 async function handlePanelMenu(interaction) {
   const cachedConfig = getPanelConfig(interaction.guild.id);
-  const storedConfig = cachedConfig || await Config.findOne({ guildId: interaction.guild.id }).catch(() => null);
+  const storedConfig = cachedConfig || await getCachedConfig(interaction.guild.id).catch(() => null);
   if (!await hasPermission(interaction, storedConfig)) {
     return interaction.reply({ content: '❌ Sem permissão.', flags: [64] });
   }

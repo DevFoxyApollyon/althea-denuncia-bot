@@ -143,6 +143,33 @@ function blocoDeErros() {
         el('span', { class: 'erros-quando' }, el('time', { datetime: item.em }, formatarData(item.em)), item.vezes > 1 && el('small', null, `${item.vezes} vezes`))))));
 }
 
+// Jobs do agendador: quando cada um rodou, quanto demorou e se deu erro.
+const NOMES_DOS_JOBS = {
+  autoFinalizador: 'AutoFinalizador (denúncias de 7 dias)', nicknamePoller: 'Apelidos e contas', avisoReivindicacao: 'Aviso de reivindicação',
+  alertaGamemode: 'Alerta da gamemode', incertosGm: 'Pedidos incertos da gamemode', limpezaEspelhos: 'Limpeza de tópicos espelho',
+  canaisDoAlertaBanco: 'Canais do alerta do banco', backupBanco: 'Backup do banco'
+};
+const tempoCurto = (ms) => ms === null || ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${+(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`;
+
+function blocoDeJobs(jobs) {
+  if (!Array.isArray(jobs) || !jobs.length) return null;
+  return el('section', { class: 'cartao' },
+    el('header', { class: 'saude-cabecalho' },
+      el('div', null,
+        el('h2', null, 'Jobs do bot'),
+        el('p', { class: 'sub' }, 'O que o bot faz sozinho de tempos em tempos. Uma rodada nunca começa por cima da anterior: "puladas" são as vezes em que a anterior ainda não tinha terminado.'))),
+    el('ol', { class: 'jobs-lista' }, jobs.map(job => {
+      // Atrasado: passou mais de 3 intervalos sem terminar uma rodada.
+      const atrasado = job.ultimaEm && Date.now() - new Date(job.ultimaEm).getTime() > job.intervaloMs * 3;
+      const tom = job.erros > 0 ? 'atencao' : atrasado ? 'atencao' : 'ok';
+      return el('li', { class: tom },
+        el('strong', null, NOMES_DOS_JOBS[job.nome] || job.nome),
+        el('span', null, job.rodando ? 'rodando agora' : job.ultimaEm ? `última: ${formatarData(job.ultimaEm)}` : 'ainda não rodou'),
+        el('span', null, `a cada ${job.intervaloMs < 60000 ? tempoCurto(job.intervaloMs) : duracao(job.intervaloMs)} · levou ${tempoCurto(job.ultimaMs)}${job.pulos ? ` · ${job.pulos} pulada(s)` : ''}`),
+        job.erros > 0 && el('small', null, `${job.erros} erro(s), o último: ${job.ultimoErro}`));
+    })));
+}
+
 export function telaSaude() {
   const saude = estado.saude;
   if (!saude) return el('main', { class: 'principal' }, blocoAviso() || esqueleto('Carregando a saúde do bot'));
@@ -173,6 +200,7 @@ export function telaSaude() {
           pausa ? 'critico' : 'ok'),
         indicadorDeBackup(saude.backups)),
 
+      blocoDeJobs(saude.jobs),
       blocoDeTopicos(),
       blocoDeErros()));
 }

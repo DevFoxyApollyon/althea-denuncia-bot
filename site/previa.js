@@ -140,9 +140,33 @@ app.get('/api/sugestoes', (req, res) => res.json({ pessoas, sugestoes: req.query
 app.post('/api/sugestoes', (req, res) => res.status(201).json({ ok: true, mensagem: 'Sugestão enviada (prévia, nada foi salvo).' }));
 app.post('/api/sugestoes/:id/resposta', (req, res) => res.json({ ok: true, mensagem: 'Sugestão atualizada (prévia).' }));
 
+// Ao vivo (prévia): punições de exemplo e uma nova a cada 15 s pelo fluxo de eventos.
+const { itemAoVivo } = require('../services/ponteSamp/aoVivo');
+const minutos = (n) => new Date(Date.now() - n * 60000);
+let proximoPedido = 1;
+const pedidoDeExemplo = (extra) => itemAoVivo({ _id: `previa${proximoPedido++}`, guildId: '1', tipo: 'ban', tempo: 3, avisos: 1, motivo: 'SAAV [DC]', status: 'aplicada', aprovadoPor: 'Rafael_Monteiro', denunciaId: denuncias[0].id, respondidoEm: new Date(), ...extra });
+const aoVivo = [
+  pedidoDeExemplo({ conta: 1039, resultado: { nome: 'Antho', conta: 1039 }, respondidoEm: minutos(2) }),
+  pedidoDeExemplo({ conta: 2210, resultado: { nome: 'Lucas_Prado', conta: 2210 }, tipo: 'cadeia', tempo: 60, avisos: 0, motivo: 'RDM [DC]', respondidoEm: minutos(9) }),
+  pedidoDeExemplo({ conta: 777, resultado: { nome: 'Kaio_Souza', conta: 777 }, tempo: 0, avisos: 0, motivo: 'MOD PROIBIDO [DC]', status: 'simulada', respondidoEm: minutos(30) }),
+  pedidoDeExemplo({ conta: 5120, resultado: { nome: 'Davi_Lima', conta: 5120 }, status: 'recusada', codigo: 'JA_BANIDO', respondidoEm: minutos(64) })
+];
+app.get('/api/ao-vivo', (req, res) => res.json({ punicoes: aoVivo }));
+
 app.get('/api/eventos', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
   res.flushHeaders();
+  const nomes = [['Bruno_Alves', 4410, 'RUSH'], ['Maria_Clara', 3021, 'ANTI RP'], ['Pedro_Henrique', 918, 'MONEY FARM']];
+  const pulso = setInterval(() => {
+    const [nome, conta, motivo] = nomes[proximoPedido % nomes.length];
+    const item = pedidoDeExemplo({ conta, resultado: { nome, conta }, motivo: `${motivo} [DC]` });
+    aoVivo.unshift(item);
+    res.write(`event: punicao
+data: ${JSON.stringify(item)}
+
+`);
+  }, 15000);
+  req.on('close', () => clearInterval(pulso));
 });
 
 app.get('/api/nao-identificadas', (req, res) => res.json({ minhaConta: '1187', denuncias: [
@@ -204,7 +228,7 @@ app.get('/api/teste/admin', (req, res) => res.json({ limite: 30, testes: testesD
 app.get('/api/teste/admin/:id', (req, res) => {
   const teste = acharTeste(req.params.id);
   if (!teste) return res.status(404).json({ erro: 'Teste não encontrado.' });
-  const { resultados, ultima, ...dados } = teste;
+  const { resultados, ultima: _ultima, ...dados } = teste;
   res.json({ teste: dados, resultados: resultados.map(item => ({ ...item, ...situacaoDaPrevia(teste, item) })), pessoas });
 });
 app.post('/api/teste/admin', express.json(), (req, res) => {
@@ -366,6 +390,12 @@ app.get('/api/saude', (req, res) => res.json({
   finalizador: { naFila: 37, abertas: 214 },
   dms: { pausadaAte: new Date(Date.now() + 3 * 3600000), avisosExtras: false },
   backups: { copias: 7, ultimaFalha: null, ultima: { nome: 'principal-exemplo.ndjson.gz', em: new Date(Date.now() - 5 * 3600000), tamanhoKb: 812 } },
+  jobs: [
+    { nome: 'autoFinalizador', intervaloMs: 180000, rodando: false, ultimaEm: new Date(Date.now() - 60000), ultimaMs: 41250, erros: 0, ultimoErro: null, pulos: 0 },
+    { nome: 'nicknamePoller', intervaloMs: 300000, rodando: true, ultimaEm: new Date(Date.now() - 280000), ultimaMs: 362000, erros: 0, ultimoErro: null, pulos: 2 },
+    { nome: 'incertosGm', intervaloMs: 30000, rodando: false, ultimaEm: new Date(Date.now() - 12000), ultimaMs: 38, erros: 3, ultimoErro: 'Connection was force closed', pulos: 0 },
+    { nome: 'backupBanco', intervaloMs: 86400000, rodando: false, ultimaEm: null, ultimaMs: null, erros: 0, ultimoErro: null, pulos: 0 }
+  ],
   agora: new Date()
 }));
 app.get('/api/topicos', (req, res) => res.json({ servidores: topicos, conferidoEm: new Date(), limpeza: limpezaDeTopicos }));

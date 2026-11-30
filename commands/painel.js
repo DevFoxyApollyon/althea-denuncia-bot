@@ -367,9 +367,6 @@ async function saveRoles2(interaction) {
 }
 
 
-function encodePanelOption(baseValue, values = []) {
-  return [baseValue, ...values.map(value => value || '')].join('|');
-}
 
 function bloqueioPendentesAtivo(config) {
   return config?.bloquearReivindicacaoComPendentes !== false;
@@ -519,8 +516,6 @@ async function atualizarPainelCategoria(interaction, category, config) {
 }
 
 async function createPanelSelectMenu(interaction, currentConfig = null) {
-  const channels = currentConfig?.channels || {};
-  const roles = currentConfig?.roles || {};
   const options = [
     { label: 'Ver configurações', value: 'view_config', description: 'Visualizar o estado atual do servidor', emoji: '📋' },
     { label: 'Usuários isentos', value: 'edit_exempt_users', description: 'Lista global de usuários sem bloqueios', emoji: '🛡️' },
@@ -658,7 +653,7 @@ async function handlePainelSlash(interaction) {
 }
 
 async function showConfig(interaction, currentConfig = null) {
-  const config = currentConfig || await Config.findOne({ guildId: interaction.guild.id });
+  const config = currentConfig || await getConfig(interaction.guild.id);
   const respond = interaction.deferred ? interaction.editReply.bind(interaction) : interaction.reply.bind(interaction);
   if (!config) return respond({ content: '⚠️ Configure o servidor primeiro.' });
 

@@ -433,7 +433,6 @@ async function handleExportButton(interaction) {
     ].filter(Boolean))];
     const logsChannels = (await Promise.all(logChannelIds.map(channelId => buscarCanal(interaction.client, channelId))))
       .filter(channel => channel?.isTextBased?.());
-    const logsChannel = logsChannels[0] || null;
     const maxUploadBytes = logsChannels.length
       ? Math.min(...logsChannels.map(channel => getGuildUploadLimitBytes(channel.guild || guild)))
       : getGuildUploadLimitBytes(guild);

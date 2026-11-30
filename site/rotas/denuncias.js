@@ -9,7 +9,7 @@ const AcessoCaso = require('../../models/AcessoCaso');
 const { registrarFeedback } = require('../../utils/feedback');
 const { getConfig } = require('../../utils/configCache');
 const ModerationAction = require('../../models/ModerationAction');
-const { avisarMudanca, ouvirMudancas, ouvirServidor, ouvirAcesso } = require('../../utils/eventosDenuncia');
+const { avisarMudanca, ouvirMudancas, ouvirServidor, ouvirAcesso, ouvirPunicoes } = require('../../utils/eventosDenuncia');
 const { prioridadeDoMotivo, categoriaDoMotivo, configVisivel } = require('../categorias');
 const { registrarMensagens } = require('../../utils/denunciaMensagens');
 const { contemPalavraProibida, contemLinkProibido } = require('../../utils/strikeWords');
@@ -517,6 +517,16 @@ function registrarRotasDeDenuncias(router, { client, carregarDenuncia, buscarTop
     res.status(201).json({ ok: true, mensagem: 'Avaliação enviada. Obrigado!' });
   }));
 
+  // Tela Ao vivo: as últimas punições que a gamemode aplicou neste servidor (só a staff).
+  // As novas chegam pelo /eventos (event: punicao).
+  router.get('/ao-vivo', assincrono(async (req, res) => {
+    const acesso = await acessoAoServidor(client, req.usuario.id, String(req.query.guildId || ''));
+    if (!acesso) throw new ErroHttp(403, 'Você não faz parte deste servidor.');
+    if (!acesso.papeis.staff) throw new ErroHttp(403, 'Só a staff vê as punições ao vivo.');
+    const { ultimasAplicadas } = require('../../services/ponteSamp/aoVivo');
+    res.json({ punicoes: await ultimasAplicadas(acesso.guild.id) });
+  }));
+
   // Tempo real das listas: avisa quando qualquer denúncia do servidor muda
   // (aberta, reivindicada ou decidida, pelo Discord ou pelo site).
   router.get('/eventos', assincrono(async (req, res) => {
@@ -539,6 +549,10 @@ function registrarRotasDeDenuncias(router, { client, carregarDenuncia, buscarTop
     });
     // Cargos ou apelido da pessoa mudaram no Discord: o site confere o acesso de novo.
     const pararDeOuvirAcesso = ouvirAcesso(req.usuario.id, () => res.write('event: acesso\ndata: {}\n\n'));
+    // Staff: cada punição que a gamemode aplica chega na hora (tela Ao vivo e aviso de banimento).
+    const pararDePunicoes = acesso.papeis.staff
+      ? ouvirPunicoes(acesso.guild.id, (item) => res.write(`event: punicao\ndata: ${JSON.stringify(item)}\n\n`))
+      : () => {};
     const pulso = setInterval(() => res.write(': ok\n\n'), 25 * 1000);
 
     req.on('close', () => {
@@ -549,6 +563,7 @@ function registrarRotasDeDenuncias(router, { client, carregarDenuncia, buscarTop
       clearTimeout(agendado);
       pararDeOuvir();
       pararDeOuvirAcesso();
+      pararDePunicoes();
     });
   }));
 

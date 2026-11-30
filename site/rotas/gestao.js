@@ -122,6 +122,7 @@ function registrarRotasDeGestao(router, { client }) {
       finalizador: { naFila: filaDoFinalizador, abertas },
       dms: { pausadaAte: pausa > Date.now() ? new Date(pausa) : null, avisosExtras: avisosExtrasLigados() },
       backups,
+      jobs: require('../../utils/agendador').estadoDosJobs(),
       agora: new Date()
     });
   }));

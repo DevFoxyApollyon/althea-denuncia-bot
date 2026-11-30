@@ -1,8 +1,9 @@
 const chalk = require('chalk');
+const { agendar } = require('../utils/agendador');
+const { getConfig: getCachedConfig } = require('../utils/configCache');
 const { CODIGOS_ESPERADOS, dmPausada, registrarErroDeDM } = require('../utils/dmSegura');
 const { AttachmentBuilder, EmbedBuilder } = require('discord.js');
 const Denuncia = require('../models/Denuncia');
-const Config = require('../models/Config');
 const { toBrasiliaDate } = require('../utils/dateUtils');
 const { safeFileName, buildZipBuffer } = require('../utils/exportUtils');
 const { HTML_EXPORT, makeStatusMeta, generateHtmlString, buildPreviewHtml } = require('../utils/htmlFinalizador');
@@ -405,7 +406,7 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
         }
 
         const [config, fetchedGuild] = await Promise.all([
-            Config.findOne({ guildId: denuncia.guildId }).lean(),
+            getCachedConfig(denuncia.guildId),
             Promise.resolve(client.guilds.cache.get(denuncia.guildId)),
         ]);
 
@@ -1060,10 +1061,8 @@ function iniciarAutoFinalizador(client) {
         log.info(`Próxima verificação agendada para daqui a ${msStr(INTERVALO_CICLO_MS)}.`);
     };
 
-    const timer = setInterval(executar, INTERVALO_CICLO_MS);
-    timer.unref?.();
-    setTimeout(executar, 30 * 1000);
-    return timer;
+    // Pelo agendador: aparece na Saúde do site (última rodada, duração e erros).
+    return agendar('autoFinalizador', executar, INTERVALO_CICLO_MS, { atrasoInicialMs: 30 * 1000 });
 }
 
 module.exports = { iniciarAutoFinalizador, fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar };

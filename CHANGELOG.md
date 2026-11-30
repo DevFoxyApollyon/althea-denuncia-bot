@@ -6,6 +6,20 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.2.0] - 2026-11-30
+### ✨ Novidades
+- **Ao vivo** (site, staff): cada punição que a gamemode aplica aparece na hora, como "Antho 1039 tomou banimento por SAAV · 3 dias + 1 aviso". Aviso na tela em qualquer página do site e notificação do navegador com o site em segundo plano (dá para desligar).
+- Saúde do bot (site): bloco **Jobs do bot**, com a última rodada, a duração, as rodadas puladas e os erros de cada job.
+
+### 🔧 Correções
+- Poller de apelidos: o apelido colocado pelo bot de registro nunca era lido (o laço recebia o par da Collection, não a entrada). Agora as contas novas entram pelo registro de auditoria, como era a ideia.
+
+### ⚙️ Por dentro
+- Config pelo cache no rank, no AutoFinalizador e no painel; AutoFinalizador no agendador.
+- Formulário de punição em `Handlers/statusDenuncia/modalPunicao.js`.
+- Testes do aviso de reivindicação, do poller de apelidos, do Ao vivo e do formulário de punição.
+- Lint sem avisos; `npm audit` zerado (minimatch 11 por override).
+
 ## [4.1.0] - 2026-11-30
 Manutenção: dependências na versão nova, código mais organizado e mais testes.
 

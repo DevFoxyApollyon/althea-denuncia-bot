@@ -321,7 +321,11 @@ async function registrarResultado({ client = null, conexao, pedidoId, dados, ago
   }
 
   // Desbanimento não entra no histórico de punições aplicadas.
-  if ((['aplicada', 'simulada'].includes(pedido.status) && ['ban', 'cadeia'].includes(pedido.tipo)) || banJaBanido(pedido)) await registrarAplicada(pedido, conexao, dados, agora);
+  if ((['aplicada', 'simulada'].includes(pedido.status) && ['ban', 'cadeia'].includes(pedido.tipo)) || banJaBanido(pedido)) {
+    await registrarAplicada(pedido, conexao, dados, agora);
+    // Site: tela Ao vivo e aviso de banimento para a staff com o site aberto.
+    require('./aoVivo').avisarAoVivo(pedido);
+  }
   if (STATUS_FINAIS.includes(pedido.status)) await fecharPunicaoSePronta({ client, punicaoId: pedido.punicaoId, conexao, agora });
   // TIMEOUT: espera uma resposta atrasada e depois tenta de novo (uma vez; ver verificarIncertos).
   let reenvio = null;
