@@ -1,5 +1,5 @@
 const chalk = require('chalk');
-const { memoriaLivreParaTrabalhoPesado, textoDaMemoria } = require('../utils/memoria');
+const { memoriaLivreParaTrabalhoPesado, textoDaMemoria, marcarAtividade } = require('../utils/memoria');
 const { agendar } = require('../utils/agendador');
 const { getConfig: getCachedConfig } = require('../utils/configCache');
 const { CODIGOS_ESPERADOS, dmPausada, registrarErroDeDM } = require('../utils/dmSegura');
@@ -81,7 +81,8 @@ const TIMEOUT_GLOBAL_CICLO_MS = 10 * 60 * 1000;
 const EXPORT = {
     MAX_UPLOAD_BYTES:           100 * 1024 * 1024,
     TIMEZONE:                   HTML_EXPORT.TIMEZONE,
-    FETCH_TIMEOUT_MS:           15000,
+    // 60 s (era 15): vídeo grande com a rede da hospedagem limitada não baixa em 15 s.
+    FETCH_TIMEOUT_MS:           60000,
     // 150 MB por denúncia (era 300): os anexos ficam na memória até o ZIP sair.
     MAX_TOTAL_DOWNLOAD_BYTES:   150 * 1024 * 1024,
     MAX_SINGLE_DOWNLOAD_BYTES:  100 * 1024 * 1024,
@@ -333,7 +334,9 @@ class ZipBatcher {
 async function enviarParteComSplit(items, meta, ctx) {
     if (items.length === 0) return;
 
+    marcarAtividade(`AutoFinalizador: montando ZIP com ${items.length} arquivo(s) da denúncia ${meta.denunciaId}`);
     let buf = await buildZipBuffer(items);
+    marcarAtividade(`AutoFinalizador: enviando ZIP de ${mbStr(buf.length)} da denúncia ${meta.denunciaId}`);
 
     ctx.contador.valor++;
     const numeroParte = ctx.contador.valor;
@@ -598,6 +601,7 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
                         const bytesRestantes = EXPORT.MAX_TOTAL_DOWNLOAD_BYTES - downloadedBytes;
                         
                         const limiteEfetivo  = Math.min(EXPORT.MAX_SINGLE_DOWNLOAD_BYTES, bytesRestantes);
+                        marcarAtividade(`AutoFinalizador: baixando "${attachment.name || 'anexo'}" (${mbStr(attachment.size || 0)}) da denúncia ${meta.denunciaId}`);
                         const resultado = await fetchBufferComTimeout(attachment.url, EXPORT.FETCH_TIMEOUT_MS, signal, limiteEfetivo);
                         if (!resultado.ok) {
                             if (resultado.tooLarge) {
@@ -902,7 +906,8 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
                     if (novoTexto !== mainMsg.content) await mainMsg.edit({ content: novoTexto });
                 }
             } catch (err) {
-                log.warn(`Falha ao editar mensagem principal: ${err.message}`, meta);
+                // Mensagem apagada (10008): não há o que editar.
+                if (err?.code !== 10008) log.warn(`Falha ao editar mensagem principal: ${err.message}`, meta);
             }
             channel.messages.cache.clear();
         }
@@ -1008,6 +1013,7 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
 
         const denuncia = denuncias[i];
         const itemMeta = { ...cicloMeta, denunciaId: String(denuncia._id) };
+        marcarAtividade(`AutoFinalizador: denúncia ${denuncia._id}`);
         const inicio   = Date.now();
         log.info(
             `[${i + 1}/${denuncias.length}] Iniciando finalização — ` +
@@ -1034,6 +1040,7 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
             const espera = registrarFalha(String(denuncia._id));
             log.error(`Erro inesperado após ${msStr(duracao)} — ${err.message} — nova tentativa em ${msStr(espera)}`, itemMeta);
         }
+        marcarAtividade('');
         await runGcComLog('pós-denuncia', itemMeta);
         if (i < denuncias.length - 1) await sleep(DELAY_ENTRE_ITENS_MS);
     }

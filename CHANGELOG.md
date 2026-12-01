@@ -15,6 +15,9 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ### 🔧 Correções
 - AutoFinalizador e exportação: "ZipArchive is not a constructor" na hospedagem. O zip agora sai com o archiver 8 ou com o 7 (`utils/zip.js`).
+- Log mais limpo: respostas PAUSADO e JA_BANIDO da gamemode não vão mais para o console (continuam na auditoria); LIMITE_HORA aparece uma vez por pedido; embed da gamemode apagado deixa de gerar "Unknown Message" a cada resposta.
+- Downloads de anexos com 60 s de prazo (era 15 s); na exportação manual o prazo agora cancela o download de verdade, e arquivo grande demais pelo cabeçalho nem é baixado.
+- Diagnóstico de queda: memória medida a cada 15 s (log ao passar de 1200, 1800 e 2400 MB), aviso de travamento acima de 3 s, linha de saída do processo e o que o bot fazia na hora; relatório do Node em erro fatal (`--report-on-fatalerror`).
 - Memória: heap do JavaScript de 2560 para 1536 MB (os vídeos ficam fora do heap e o plano tem 3000 MB no total); anexos por denúncia até 150 MB; com o processo acima de 2000 MB o AutoFinalizador adia o lote; memória alta aparece no log a cada 10 min.
 - AutoFinalizador: denúncia que falha espera 30 min, depois 2 h e 6 h antes de tentar de novo (antes tentava a cada 3 min, baixando os mesmos vídeos de novo e de novo).
 - Vídeos grandes com a rede da hospedagem limitada: prazo do Discord de 15 s para 60 s (espelho e ZIP do AutoFinalizador); anexo que não copia vai como link no espelho, em vez de sumir.

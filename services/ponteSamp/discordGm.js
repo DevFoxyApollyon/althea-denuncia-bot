@@ -251,7 +251,15 @@ async function atualizarMensagemGm(client, punicaoId) {
     await PontePunicao.updateOne({ _id: punicao._id }, { $unset: { mensagemGm: 1 } }).catch(() => {});
     return;
   }
-  await msg?.edit(montarMensagemGm(punicao, pedidos, servidor, nicks)).catch(e => log.warn('Falha ao editar o embed da gamemode', e?.message));
+  await msg?.edit(montarMensagemGm(punicao, pedidos, servidor, nicks)).catch(async (e) => {
+    // Mensagem apagada (por alguém ou por outra atualização ao mesmo tempo): esquece o embed
+    // em vez de tentar editar de novo a cada resposta da gamemode.
+    if (e?.code === 10008) {
+      await PontePunicao.updateOne({ _id: punicao._id, 'mensagemGm.msgId': msgId }, { $unset: { mensagemGm: 1 } }).catch(() => {});
+      return;
+    }
+    log.warn('Falha ao editar o embed da gamemode', e?.message);
+  });
 }
 
 const auditar = (acao, punicao, staff, detalhes = null) => PonteUso.create({

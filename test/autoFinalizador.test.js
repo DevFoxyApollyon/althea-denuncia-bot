@@ -141,3 +141,15 @@ test('memória: abaixo do limite segue; acima, segura o trabalho pesado', async 
   assert.ok(usoDeMemoria().rssMb > 0);
   assert.match(textoDaMemoria(), /^RSS \d+ MB · heap \d+ MB · buffers \d+ MB$/);
 });
+
+test('memória: cada faixa aparece no log uma vez por subida', () => {
+  const { faixaCruzada, marcarAtividade, atividadeAtual } = require('../utils/memoria');
+  assert.deepEqual(faixaCruzada(900, 0), { faixa: 0, subiu: false });
+  assert.deepEqual(faixaCruzada(1300, 0), { faixa: 1200, subiu: true });
+  assert.deepEqual(faixaCruzada(1500, 1200), { faixa: 1200, subiu: false }, 'mesma faixa: não repete');
+  assert.deepEqual(faixaCruzada(2500, 1200), { faixa: 2400, subiu: true });
+  assert.deepEqual(faixaCruzada(1000, 2400), { faixa: 0, subiu: false }, 'desceu: zera para avisar de novo');
+  marcarAtividade('AutoFinalizador: baixando "x.mp4"');
+  assert.equal(atividadeAtual(), 'AutoFinalizador: baixando "x.mp4"');
+  marcarAtividade('');
+});
