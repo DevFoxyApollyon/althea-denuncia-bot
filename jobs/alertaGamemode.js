@@ -18,6 +18,63 @@ const log = new Logger({ tag: 'AlertaGamemode' });
 
 const OFFLINE_MS = 5 * 60 * 1000;
 const INTERVALO_MS = 60 * 1000;
+// Gamemode que responde PAUSADO há mais disto: aviso no Log Admin. A include 1.0.2 retoma
+// sozinha em 5 min, então uma pausa longa é pausa repetida ou include antiga.
+const PAUSA_LONGA_MS = 15 * 60 * 1000;
+
+// conexaoId → { desde, guildId, nome, avisadoEm, voltouEm }. Fica na memória: depois de um
+// reinício, a contagem recomeça na próxima resposta PAUSADO.
+const pausas = new Map();
+
+// Chamado a cada resposta da gamemode (apiGamemode).
+function registrarRespostaDaGamemode(conexao, codigo, agora = Date.now()) {
+  const id = String(conexao?._id || '');
+  if (!id) return;
+  const atual = pausas.get(id);
+  if (codigo === 'PAUSADO') {
+    if (!atual || atual.voltouEm) pausas.set(id, { desde: agora, guildId: conexao.guildId, nome: conexao.nome, avisadoEm: null, voltouEm: null });
+    return;
+  }
+  if (!atual) return;
+  if (atual.avisadoEm) atual.voltouEm = agora; // o aviso de "voltou" sai no próximo minuto
+  else pausas.delete(id);
+}
+
+async function conferirPausas(client, agora = Date.now()) {
+  const resumo = { pausadas: 0, voltaram: 0 };
+  for (const [id, p] of pausas) {
+    const nomeGuild = client?.guilds?.cache?.get(p.guildId)?.name || p.guildId;
+    if (p.voltouEm) {
+      pausas.delete(id);
+      resumo.voltaram++;
+      log.info(`Gamemode "${p.nome}" (${nomeGuild}) saiu da pausa depois de ~${minutos(p.voltouEm - p.desde)} min.`);
+      await avisar(client, p.guildId, new EmbedBuilder()
+        .setColor('#2ECC71')
+        .setTitle('▶️ Gamemode saiu da pausa')
+        .setDescription(`A gamemode **${p.nome}** voltou a aplicar punições depois de ~${minutos(p.voltouEm - p.desde)} min pausada.`)
+        .setTimestamp());
+      continue;
+    }
+    if (!p.avisadoEm && agora - p.desde >= PAUSA_LONGA_MS) {
+      p.avisadoEm = agora;
+      resumo.pausadas++;
+      log.warn(`Gamemode "${p.nome}" (${nomeGuild}) pausada há ${minutos(agora - p.desde)} min.`);
+      await avisar(client, p.guildId, new EmbedBuilder()
+        .setColor('#E67E22')
+        .setTitle('⏸️ Gamemode pausada há muito tempo')
+        .setDescription([
+          `A gamemode **${p.nome}** responde **PAUSADO** há **${minutos(agora - p.desde)} min**: as punições voltam para a fila e nada é aplicado.`,
+          '',
+          'Com a include 1.0.2 a pausa volta sozinha em 5 min; pausa longa é alguém pausando de novo (`rcon althea pausar`) ou include antiga.',
+          'Para retomar: `rcon althea retomar` no servidor do jogo.'
+        ].join('\n'))
+        .setFooter({ text: 'Painel da ponte › Controle' })
+        .setTimestamp());
+      await notificarDono('Gamemode pausada', `${p.nome} está pausada há ${minutos(agora - p.desde)} min.`);
+    }
+  }
+  return resumo;
+}
 
 let rodando = false;
 
@@ -112,8 +169,16 @@ async function conferirGamemodes(client, agora = Date.now()) {
   }
 }
 
-function iniciarAlertaGamemode(client) {
-  agendar('alertaGamemode', () => conferirGamemodes(client), INTERVALO_MS);
+async function conferirTudo(client) {
+  await conferirGamemodes(client);
+  await conferirPausas(client).catch(erro => log.warn(`Falha ao conferir as pausas: ${erro.message}`));
 }
 
-module.exports = { OFFLINE_MS, conferirGamemodes, iniciarAlertaGamemode };
+function iniciarAlertaGamemode(client) {
+  agendar('alertaGamemode', () => conferirTudo(client), INTERVALO_MS);
+}
+
+// Para os testes: começa sem pausas registradas.
+const limparPausas = () => pausas.clear();
+
+module.exports = { OFFLINE_MS, PAUSA_LONGA_MS, conferirGamemodes, conferirPausas, registrarRespostaDaGamemode, iniciarAlertaGamemode, limparPausas };

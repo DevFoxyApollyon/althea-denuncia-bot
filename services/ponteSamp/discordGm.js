@@ -23,6 +23,8 @@ const BOTAO_EDITAR = 'ponte_gm_editar:';
 const BOTAO_CANCELAR = 'ponte_gm_cancelar:';
 // Aceita sem mandar ao jogo (já aplicada à mão, ou não precisa): fecha sem voltar à Cadeia Staff.
 const BOTAO_SEM_JOGO = 'ponte_gm_semjogo:';
+// Motivo fora da tabela com um parecido: usa o da tabela e já envia (um clique).
+const BOTAO_USAR_SUGESTAO = 'ponte_gm_sugestao:';
 const SEM_JOGO = 'manual:';
 const MENU_ALVO = 'ponte_gm_alvo:';
 const MODAL_ALVO = 'ponte_gm_modal:';
@@ -117,7 +119,7 @@ function blocoDoAlvo(alvo, indice, pedido, servidor, esperandoEnvio, nicks, jaBa
     linhas.push('🏢 Sem organização');
   }
   if (esperandoEnvio && previa.erro) linhas.push(`⚠️ ${previa.erro.replace(/^[^:]+: /, '')}`);
-  if (esperandoEnvio && !alvo.regra && alvo.sugestao) linhas.push(`💡 Você quis dizer **${alvo.sugestao}**? O Editar já abre com ele.`);
+  if (esperandoEnvio && !alvo.regra && alvo.sugestao) linhas.push(`💡 Você quis dizer **${alvo.sugestao}**? Use o botão **Usar ${alvo.sugestao} e enviar** (ou o Editar, que já abre com ele).`);
   // Ban permanente que a gamemode recusou por já estar banida: só informa, sem a tentativa.
   if (jaBanido) linhas.push('🔨 Já está sendo banida');
   else if (pedido) linhas.push(`${esperandoEnvio ? 'Última tentativa: ' : ''}${estadoDoPedido(pedido)}`);
@@ -206,7 +208,16 @@ function montarMensagemGm(punicao, pedidos, servidor, nicks = new Map()) {
     botoes.push(new ButtonBuilder().setCustomId(BOTAO_CANCELAR + id).setLabel('Cancelar envio').setEmoji('✖️').setStyle(ButtonStyle.Danger));
   }
   if (punicao.mensagens?.topicoPrivado && punicao.mensagens.topicoId) botoes.push(botaoSoltoEntrarNoTopico(punicao.mensagens.topicoId));
-  return { embeds: [embed], components: botoes.length ? [new ActionRowBuilder().addComponents(botoes)] : [] };
+  const linhas = botoes.length ? [new ActionRowBuilder().addComponents(botoes.slice(0, 5))] : [];
+  // Motivo fora da tabela com um parecido: botão próprio, numa linha nova (a primeira já tem 4 ou 5).
+  const sugestoes = [...new Set(alvos.filter(a => !a.regra && a.sugestao).map(a => a.sugestao))];
+  if (punicao.status === 'aceita' && !jaBanidoPermanente && sugestoes.length) {
+    const rotulo = sugestoes.length === 1 ? `Usar ${sugestoes[0]} e enviar` : 'Usar os motivos parecidos e enviar';
+    linhas.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(BOTAO_USAR_SUGESTAO + id).setLabel(rotulo.slice(0, 80)).setEmoji('💡').setStyle(ButtonStyle.Primary)
+    ));
+  }
+  return { embeds: [embed], components: linhas };
 }
 
 async function canalDoRelatorio(client, guildId) {
@@ -440,6 +451,32 @@ async function limparFila({ client = null, guildId, staff }) {
 }
 
 // Modal de edição de um alvo: tipo, tempo, avisos e motivo. Passa pela mesma validação do aceite.
+// Botão "Usar X e enviar": cada jogador com motivo fora da tabela e um parecido passa a usar
+// o da tabela (tipo, tempo e avisos dela) e a punição vai para o jogo.
+async function usarSugestaoEEnviar({ client = null, punicaoId, guildId, staff }) {
+  const punicao = await PontePunicao.findOne({ _id: punicaoId, guildId: String(guildId) }).lean();
+  if (!punicao || punicao.status !== 'aceita') return { erro: 'Esta punição não está mais esperando envio.' };
+  const { tabela } = await require('./motivos').obterTabela();
+  const { classificarMotivo } = require('./validacao');
+  let trocados = 0;
+  const alvos = (punicao.alvos || []).map(a => {
+    if (a.removido || a.regra || !a.sugestao) return a;
+    const c = classificarMotivo(a.sugestao, tabela);
+    if (!c.regra || c.cmd === 'registro') return a;
+    trocados++;
+    return { ...a, motivo: a.sugestao, cmd: c.cmd, tempo: c.tempo, avisos: c.avisos, regra: c.regra, sugestao: '' };
+  });
+  if (!trocados) return { erro: 'Nenhum motivo parecido para usar (a tabela pode ter mudado). Use o Editar.' };
+  const salva = await PontePunicao.findOneAndUpdate(
+    { _id: punicao._id, status: 'aceita', versao: punicao.versao }, { $set: { alvos }, $inc: { versao: 1 } }, { new: true, runValidators: true }
+  ).lean();
+  if (!salva) return { erro: 'A punição mudou agora mesmo. Confira o embed e tente de novo.' };
+  await auditar('editar', punicao, staff, { via: 'sugestao', trocados });
+  const envio = await enviarAoJogo({ client, punicaoId: punicao._id, guildId: punicao.guildId, staff });
+  if (envio.erro) await atualizarMensagemGm(client, punicao._id).catch(() => {});
+  return envio.erro ? { erro: envio.erro, trocados } : { ...envio, trocados };
+}
+
 async function editarAlvoGm({ client = null, punicaoId, guildId, alvoId, versao, campos, staff }) {
   const { servidor, erro } = await servidorGm(guildId);
   if (erro) return { erro };
@@ -478,6 +515,8 @@ async function editarAlvoGm({ client = null, punicaoId, guildId, alvoId, versao,
 }
 
 module.exports = {
+  BOTAO_USAR_SUGESTAO,
+  usarSugestaoEEnviar,
   BOTAO_ENVIAR,
   BOTAO_EDITAR,
   BOTAO_CANCELAR,

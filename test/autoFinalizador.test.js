@@ -153,3 +153,38 @@ test('memória: cada faixa aparece no log uma vez por subida', () => {
   assert.equal(atividadeAtual(), 'AutoFinalizador: baixando "x.mp4"');
   marcarAtividade('');
 });
+
+test('ZIP pelo disco: lote com anexo do disco vai para o canal e o arquivo do ZIP é apagado', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { ZipBatcher, enviarParteComSplit } = require('../jobs/autoFinalizador');
+  const { criarPastaTemp, apagarPasta } = require('../utils/arquivosTemp');
+  const pasta = await criarPastaTemp();
+  try {
+    const anexo = path.join(pasta, 'anexo-0');
+    fs.writeFileSync(anexo, Buffer.alloc(3000, 1));
+    const enviados = [];
+    const canal = {
+      id: 'log1',
+      send: async ({ files }) => {
+        const caminho = files[0].attachment;
+        enviados.push({ nome: files[0].name, existia: fs.existsSync(caminho), tamanho: fs.statSync(caminho).size, caminho });
+        return { id: 'm1' };
+      }
+    };
+    const estado = { logMessages: new Map(), partsEnviadas: 0, houveErroCritico: false };
+    const lote = new ZipBatcher(10 * 1024 * 1024, (itens) => enviarParteComSplit(itens, { denunciaId: 'd1' }, {
+      logsChannels: [canal], pasta, baseFileName: 'denuncia_1', contador: { valor: 0 }, estado
+    }));
+    await lote.add('denuncia.html', Buffer.from('<p>oi</p>'));
+    await lote.add('anexos/video.mp4', { caminho: anexo, tamanho: 3000 });
+    await lote.finalize();
+    assert.equal(enviados.length, 1);
+    assert.equal(enviados[0].nome, 'denuncia_1_PARTE_1.zip');
+    assert.ok(enviados[0].existia && enviados[0].tamanho > 0);
+    assert.equal(fs.existsSync(enviados[0].caminho), false, 'ZIP apagado depois do envio');
+    assert.equal(estado.partsEnviadas, 1);
+  } finally {
+    await apagarPasta(pasta);
+  }
+});

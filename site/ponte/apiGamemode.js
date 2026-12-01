@@ -242,6 +242,8 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
       // Pausada e já banida são normais e enchiam o log (a pausa devolve tudo a cada busca);
       // limite por hora aparece uma vez por pedido.
       const repetidoDoLimite = dados.codigo === 'LIMITE_HORA' && !avisarUmaVez(`limite:${r.pedido._id}`);
+      // Pausa longa (PAUSADO por mais de 15 min) vira um aviso só no Log Admin.
+      require('../../jobs/alertaGamemode').registrarRespostaDaGamemode(conexao, dados.codigo);
       if (!['aplicada', 'simulada'].includes(dados.status) && !CODIGOS_SEM_LOG.includes(dados.codigo) && !repetidoDoLimite) log?.warn?.(linha);
       if (r.reenvio) {
         log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: TIMEOUT na primeira tentativa. Esperando 2 min por uma resposta atrasada; sem ela, reenvia sozinho uma vez.`);

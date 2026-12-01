@@ -2125,6 +2125,25 @@ test('/admin esperando envio: lista o que está parado e por quê; o dono cancel
   });
 });
 
+test('motivo parecido: o embed mostra "Usar X e enviar" e o botão troca o motivo e envia', async () => {
+  const gm = require('../services/ponteSamp/discordGm');
+  const guildId = '100000000000000993';
+  await guildGm(guildId);
+  const punicao = await punicaoAceita(guildId, [{ contaId: '41', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'saaav', regra: '', sugestao: 'SAAV' }]);
+  const mensagem = gm.montarMensagemGm(await m.PontePunicao.findById(punicao._id).lean(), [], null);
+  const botoes = mensagem.components.flatMap(l => l.toJSON().components);
+  assert.ok(botoes.some(b => b.custom_id === gm.BOTAO_USAR_SUGESTAO + punicao._id && b.label === 'Usar SAAV e enviar'));
+
+  const r = await gm.usarSugestaoEEnviar({ punicaoId: punicao._id, guildId, staff: { id: DONO, nome: 'Dono' } });
+  assert.equal(r.ok, true);
+  assert.equal(r.trocados, 1);
+  const depois = await m.PontePunicao.findById(punicao._id).lean();
+  assert.equal(depois.status, 'executando');
+  assert.equal(depois.alvos[0].motivo, 'SAAV');
+  assert.ok(depois.alvos[0].regra);
+  assert.match((await gm.usarSugestaoEEnviar({ punicaoId: punicao._id, guildId, staff: { id: DONO, nome: 'Dono' } })).erro, /não está mais esperando/);
+});
+
 test('tabela de motivos salva: a punição parada pelo motivo é corrigida e vai sozinha para o jogo', async () => {
   const motivos = require('../services/ponteSamp/motivos');
   const { reclassificarFila } = require('../services/ponteSamp/aceite');
@@ -2293,4 +2312,22 @@ test('resultado repetido da gamemode (o primeiro foi gravado sem o OK chegar) fe
   // De novo: não duplica.
   await chamar(conexao, segredo, `/resultados/${pedidos[0]._id}`, { metodo: 'POST', corpo: resultado('aplicada', 'OK') });
   assert.equal((await m.PontePunicao.findById(punicao._id).lean()).resultado.length, 1);
+});
+
+test('pausa longa: PAUSADO por mais de 15 min avisa uma vez no Log Admin; a próxima resposta normal avisa que voltou', async () => {
+  const { registrarRespostaDaGamemode, conferirPausas, PAUSA_LONGA_MS, limparPausas } = require('../jobs/alertaGamemode');
+  limparPausas();
+  const conexao = { _id: 'cx-pausa', guildId: '100000000000000992', nome: 'BRP teste' };
+  const agora = Date.now();
+  registrarRespostaDaGamemode(conexao, 'PAUSADO', agora);
+  registrarRespostaDaGamemode(conexao, 'PAUSADO', agora + 60000);
+  assert.deepEqual(await conferirPausas(null, agora + 5 * 60000), { pausadas: 0, voltaram: 0 }, 'pausa curta: nada');
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS), { pausadas: 1, voltaram: 0 });
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS + 60000), { pausadas: 0, voltaram: 0 }, 'avisa uma vez');
+  registrarRespostaDaGamemode(conexao, 'OK', agora + PAUSA_LONGA_MS + 120000);
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS + 180000), { pausadas: 0, voltaram: 1 });
+  // Pausa curta que acaba: some sem aviso nenhum.
+  registrarRespostaDaGamemode(conexao, 'PAUSADO', agora);
+  registrarRespostaDaGamemode(conexao, 'OK', agora + 60000);
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS * 2), { pausadas: 0, voltaram: 0 });
 });
