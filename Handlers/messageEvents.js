@@ -46,6 +46,9 @@ function criarPayloadEspelho(message) {
     };
 }
 
+// Acima disto o anexo vai para o espelho como link da mensagem, sem copiar o arquivo.
+const LIMITE_COPIA_ESPELHO_BYTES = 25 * 1024 * 1024;
+
 async function enviarAnexosEspelho(threadEspelho, message, log) {
     const anexos = Array.from(message.attachments?.values?.() || []);
     const tierBruto = threadEspelho.guild?.premiumTier;
@@ -57,6 +60,16 @@ async function enviarAnexosEspelho(threadEspelho, message, log) {
 
     for (const attachment of anexos) {
         const nome = attachment.name || `anexo-${attachment.id}`;
+
+        // Vídeo grande não é copiado (baixar e reenviar gasta a rede da hospedagem): vai o link
+        // da mensagem original, que não expira (o tópico da denúncia é só arquivado).
+        if (attachment.size && attachment.size > LIMITE_COPIA_ESPELHO_BYTES && message.url) {
+            await threadEspelho.send({
+                content: `📎 **${nome}** (${(attachment.size / 1024 / 1024).toFixed(1)} MB): ${message.url}`,
+                allowedMentions: { parse: [] },
+            }).catch(error => log.warn(`Não foi possível enviar o link do anexo ${nome}: ${error.message}`));
+            continue;
+        }
 
         if (attachment.size && attachment.size > limiteUploadBytes) {
             await threadEspelho.send({
@@ -297,4 +310,4 @@ function registerMessageEvents(client, { log, getConfig }) {
     });
 }
 
-module.exports = { registerMessageEvents };
+module.exports = { registerMessageEvents, enviarAnexosEspelho };

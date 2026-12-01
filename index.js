@@ -161,7 +161,11 @@ client.once('clientReady', async (readyClient) => {
     iniciarAlertaGamemode(client); // avisa quando a gamemode para de buscar pedidos
     iniciarJobGamemode(client); // ponte com a gamemode: pedido sem resposta vira incerto e vai para o Log Admin
     require('./utils/saudeBanco').iniciarAlertaBanco(client); // banco fora do ar por mais de 1 min: aviso no Log Admin
-    require('./utils/memoria').iniciarRegistroDeMemoria(); // memória alta aparece no log (a hospedagem mata o bot sem aviso)
+    // Memória alta aparece no log; perto do limite do plano, o bot reinicia sozinho de forma
+    // limpa (a hospedagem religa) em vez de ser morto sem aviso.
+    require('./utils/memoria').iniciarRegistroDeMemoria({ aoPassarDoLimite: () => gracefulShutdown('memória alta', 1) });
+    // Batimento: se a execução anterior caiu sem avisar, o log e a Saúde do site mostram.
+    require('./utils/batimento').iniciarBatimento({ log }).catch(() => {});
     // O PC da staff saiu da ponte: apaga os dados dele e passa o que ficou para a gamemode.
     if (ponteLigada()) limparDadosDoPc(client).catch(err => log.warn('Falha ao limpar os dados do PC da staff: ' + err.message));
     // Ban permanente que ficou em "já setado": vira "Banimento aplicado" no Relatório de punições.
@@ -210,6 +214,8 @@ async function gracefulShutdown(signal, exitCode = 0) {
 
     log.warn(`Sinal ${signal} recebido. Encerrando bot com segurança...`);
     try {
+        // Saída limpa marcada no banco: na volta, não conta como queda.
+        await Promise.race([require('./utils/batimento').registrarSaida(signal), new Promise(r => setTimeout(r, 3000))]);
         servidorDoSite?.close();
         require('./utils/agendador').pararTodos();
         advancedMonitor.destroy();

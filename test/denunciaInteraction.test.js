@@ -297,3 +297,19 @@ test('formulário de punição (modalPunicao.js): sem a denúncia guardada, avis
   assert.match(respostas.at(-1), /Formato de data inválido/);
   denunciasMap.delete('42');
 });
+
+test('espelho: anexo pequeno é copiado; vídeo grande vai como link da mensagem', async () => {
+  const { enviarAnexosEspelho } = require('../Handlers/messageEvents');
+  const enviados = [];
+  const espelho = { guild: { premiumTier: 3 }, send: async (p) => { enviados.push(p); return {}; } };
+  const anexos = new Map([
+    ['1', { id: '1', name: 'print.png', size: 2 * 1024 * 1024, url: 'https://cdn/print.png' }],
+    ['2', { id: '2', name: 'clip.mp4', size: 60 * 1024 * 1024, url: 'https://cdn/clip.mp4' }]
+  ]);
+  const mensagem = { url: 'https://discord.com/channels/1/2/3', attachments: anexos };
+  await enviarAnexosEspelho(espelho, mensagem, { warn: () => {} });
+  assert.equal(enviados.length, 2);
+  assert.equal(enviados[0].files?.[0]?.name, 'print.png', 'pequeno: copiado');
+  assert.equal(enviados[1].files, undefined, 'grande: sem cópia');
+  assert.match(enviados[1].content, /clip\.mp4.*60\.0 MB.*discord\.com\/channels\/1\/2\/3/);
+});

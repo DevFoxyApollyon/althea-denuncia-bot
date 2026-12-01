@@ -98,3 +98,36 @@ test('poller de apelidos: lê o apelido que o bot de registro colocou e corrige 
   assert.equal(porUsuario.u2.conta, '201', 'conta corrigida pelo apelido atual');
   assert.equal(porUsuario.u3.conta, '300');
 });
+
+test('batimento: queda sem aviso da execução anterior é registrada; saída limpa não conta', async () => {
+  const { iniciarBatimento, registrarSaida, resumoDoBatimento, quedaDaExecucaoAnterior } = require('../utils/batimento');
+  const { pararTodos } = require('../utils/agendador');
+  const Batimento = require('../models/BatimentoBot');
+  assert.equal(quedaDaExecucaoAnterior(null), null);
+  assert.equal(quedaDaExecucaoAnterior({ vivoEm: new Date(), encerradoEm: new Date() }), null, 'saída marcada');
+
+  // Execução anterior: bateu às 22:01 e não marcou a saída.
+  const ultimo = new Date(Date.now() - 3600000);
+  await Batimento.create({ _id: 'bot', iniciadoEm: new Date(Date.now() - 7200000), vivoEm: ultimo, rssMb: 2870, atividade: 'AutoFinalizador: baixando "x.mp4"', encerradoEm: null });
+  const avisos = [];
+  const queda = await iniciarBatimento({ log: { warn: (t) => avisos.push(t) } });
+  pararTodos();
+  assert.equal(queda.rssMb, 2870);
+  assert.match(avisos[0], /\[Queda\].*2870 MB.*baixando "x\.mp4"/);
+  let resumo = await resumoDoBatimento();
+  assert.equal(resumo.quedas.length, 1);
+
+  // Agora sai de forma limpa: a próxima execução não registra queda.
+  await registrarSaida('SIGTERM');
+  assert.equal(await iniciarBatimento({ log: { warn: (t) => avisos.push(t) } }), null);
+  pararTodos();
+  resumo = await resumoDoBatimento();
+  assert.equal(resumo.quedas.length, 1, 'continua só a primeira');
+});
+
+test('memória: reinicia só acima de 2600 MB e depois de 5 min ligado', () => {
+  const { deveReiniciar } = require('../utils/memoria');
+  assert.equal(deveReiniciar(2700, 600), true);
+  assert.equal(deveReiniciar(2700, 60), false, 'acabou de ligar: não reinicia em loop');
+  assert.equal(deveReiniciar(2000, 600), false);
+});

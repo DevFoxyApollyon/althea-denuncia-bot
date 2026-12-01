@@ -390,6 +390,7 @@ app.get('/api/saude', (req, res) => res.json({
   finalizador: { naFila: 37, abertas: 214 },
   dms: { pausadaAte: new Date(Date.now() + 3 * 3600000), avisosExtras: false },
   backups: { copias: 7, ultimaFalha: null, ultima: { nome: 'principal-exemplo.ndjson.gz', em: new Date(Date.now() - 5 * 3600000), tamanhoKb: 812 } },
+  quedas: [{ em: new Date(Date.now() - 26 * 3600000), iniciadoEm: new Date(Date.now() - 30 * 3600000), rssMb: 2870, atividade: 'AutoFinalizador: baixando "clip.mp4" (48 MB) da denúncia 6b04' }],
   jobs: [
     { nome: 'autoFinalizador', intervaloMs: 180000, rodando: false, ultimaEm: new Date(Date.now() - 60000), ultimaMs: 41250, erros: 0, ultimoErro: null, pulos: 0 },
     { nome: 'nicknamePoller', intervaloMs: 300000, rodando: true, ultimaEm: new Date(Date.now() - 280000), ultimaMs: 362000, erros: 0, ultimoErro: null, pulos: 2 },

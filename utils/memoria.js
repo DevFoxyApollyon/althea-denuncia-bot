@@ -7,6 +7,10 @@ const MB = 1024 * 1024;
 const LIMITE_TRABALHO_PESADO_MB = 2000; // acima disso, o AutoFinalizador espera
 const FAIXAS_MB = [1200, 1800, 2400];   // cada faixa aparece no log uma vez ao ser cruzada
 const TRAVAMENTO_MS = 3000;              // processo parado mais que isso vai para o log
+// Acima disto (perto dos 3000 MB do plano), o bot reinicia sozinho de forma limpa: melhor que
+// a hospedagem matar o processo sem aviso e o bot ficar parado.
+const REINICIAR_ACIMA_MB = 2600;
+const REINICIO_SO_DEPOIS_DE_S = 5 * 60; // não reinicia em loop logo depois de ligar
 
 // O que o bot está fazendo agora (o AutoFinalizador marca cada etapa).
 let atividade = '';
@@ -42,8 +46,14 @@ function faixaCruzada(rssMb, faixaAnterior) {
   return { faixa, subiu: faixa > faixaAnterior };
 }
 
+// Decide o reinício pela memória: acima do limite, já ligado há mais de 5 min.
+const deveReiniciar = (rssMb, ligadoHaS) => rssMb >= REINICIAR_ACIMA_MB && ligadoHaS >= REINICIO_SO_DEPOIS_DE_S;
+
 let iniciado = false;
-function iniciarRegistroDeMemoria() {
+let reiniciando = false;
+// aoPassarDoLimite: chamado uma vez quando a memória passa de REINICIAR_ACIMA_MB (o index
+// encerra o bot de forma limpa e a hospedagem liga de novo).
+function iniciarRegistroDeMemoria({ aoPassarDoLimite = null } = {}) {
   if (iniciado) return;
   iniciado = true;
   let faixaAnterior = 0;
@@ -55,6 +65,17 @@ function iniciarRegistroDeMemoria() {
     const { faixa, subiu } = faixaCruzada(uso.rssMb, faixaAnterior);
     if (subiu) console.warn(comAtividade(`[Memória] ${textoDaMemoria(uso)} — passou de ${faixa} MB (limite do plano: 3000 MB)`));
     faixaAnterior = faixa;
+
+    if (aoPassarDoLimite && !reiniciando && deveReiniciar(uso.rssMb, process.uptime())) {
+      // Tenta liberar antes: se baixar, segue sem reiniciar.
+      if (global.gc) global.gc();
+      const depois = usoDeMemoria();
+      if (deveReiniciar(depois.rssMb, process.uptime())) {
+        reiniciando = true;
+        console.warn(comAtividade(`[Memória] ${textoDaMemoria(depois)} — acima de ${REINICIAR_ACIMA_MB} MB: reiniciando o bot de forma limpa`));
+        Promise.resolve().then(() => aoPassarDoLimite(depois)).catch(() => {});
+      }
+    }
 
     const maiorParadaMs = Math.round(atraso.max / 1e6);
     if (maiorParadaMs >= TRAVAMENTO_MS) console.warn(comAtividade(`[Travamento] o bot ficou parado ${(maiorParadaMs / 1000).toFixed(1)} s (${textoDaMemoria(uso)})`));
@@ -71,5 +92,5 @@ function iniciarRegistroDeMemoria() {
 
 module.exports = {
   usoDeMemoria, textoDaMemoria, memoriaLivreParaTrabalhoPesado, iniciarRegistroDeMemoria,
-  marcarAtividade, atividadeAtual, faixaCruzada, LIMITE_TRABALHO_PESADO_MB
+  marcarAtividade, atividadeAtual, faixaCruzada, deveReiniciar, LIMITE_TRABALHO_PESADO_MB, REINICIAR_ACIMA_MB
 };

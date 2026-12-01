@@ -143,11 +143,23 @@ function blocoDeErros() {
         el('span', { class: 'erros-quando' }, el('time', { datetime: item.em }, formatarData(item.em)), item.vezes > 1 && el('small', null, `${item.vezes} vezes`))))));
 }
 
+// Quedas sem aviso nos últimos 7 dias (a hospedagem encerrou o processo, quase sempre por
+// memória acima do plano). Vêm do batimento que o bot grava a cada minuto.
+function indicadorDeQuedas(quedas) {
+  if (!Array.isArray(quedas)) return null;
+  const semana = quedas.filter(q => Date.now() - new Date(q.em).getTime() < 7 * 86400000);
+  if (!semana.length) return indicador('Quedas sem aviso', 'Nenhuma', 'nos últimos 7 dias', 'ok');
+  const ultima = semana[0];
+  return indicador('Quedas sem aviso', String(semana.length),
+    `última por volta de ${formatarData(ultima.em)}${ultima.rssMb ? `, com ${ultima.rssMb} MB de memória` : ''}${ultima.atividade ? `, fazendo: ${ultima.atividade}` : ''}`,
+    semana.length > 1 ? 'critico' : 'atencao');
+}
+
 // Jobs do agendador: quando cada um rodou, quanto demorou e se deu erro.
 const NOMES_DOS_JOBS = {
   autoFinalizador: 'AutoFinalizador (denúncias de 7 dias)', nicknamePoller: 'Apelidos e contas', avisoReivindicacao: 'Aviso de reivindicação',
   alertaGamemode: 'Alerta da gamemode', incertosGm: 'Pedidos incertos da gamemode', limpezaEspelhos: 'Limpeza de tópicos espelho',
-  canaisDoAlertaBanco: 'Canais do alerta do banco', backupBanco: 'Backup do banco'
+  canaisDoAlertaBanco: 'Canais do alerta do banco', backupBanco: 'Backup do banco', batimento: 'Batimento (registro de quedas)'
 };
 const tempoCurto = (ms) => ms === null || ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${+(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`;
 
@@ -198,7 +210,8 @@ export function telaSaude() {
         indicador('Mensagens diretas', pausa ? 'Pausadas' : 'Liberadas',
           pausa ? `O Discord limitou as DMs do bot. Nova tentativa depois de ${formatarData(pausa)}.` : saude.dms.avisosExtras ? 'Avisos extras por DM ligados.' : 'Avisos extras por DM desligados (padrão).',
           pausa ? 'critico' : 'ok'),
-        indicadorDeBackup(saude.backups)),
+        indicadorDeBackup(saude.backups),
+        indicadorDeQuedas(saude.quedas)),
 
       blocoDeJobs(saude.jobs),
       blocoDeTopicos(),

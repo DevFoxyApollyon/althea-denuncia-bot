@@ -11,6 +11,9 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 - **Ao vivo** (site, staff): cada punição que a gamemode aplica aparece na hora, como "Antho 1039 tomou banimento por SAAV · 3 dias + 1 aviso". Aviso na tela em qualquer página do site e notificação do navegador com o site em segundo plano (dá para desligar).
 - Painel da ponte, **Esperando envio**: o resultado do **Enviar ao jogo** aparece na própria linha (antes, um erro como "motivo fora da tabela" ficava só no topo da página); botão **Salvar e enviar ao jogo** no Corrigir; a lista se atualiza sozinha a cada 15 s.
 - Tabela de motivos salva (site ou Discord): a punição que esperava envio só por causa do motivo é corrigida e vai direto para o jogo, em nome de quem salvou.
+- Estabilidade: com a memória acima de 2600 MB (o plano tem 3000), o bot reinicia sozinho de forma limpa em vez de ser morto sem aviso.
+- Batimento a cada minuto: se o bot cair sem avisar, na volta o log mostra quando foi, a memória e o que ele fazia, e a Saúde do site mostra as quedas da semana.
+- Espelho dos tópicos: anexo acima de 25 MB vai como link da mensagem original (não expira), sem baixar e reenviar o vídeo.
 - Embed da gamemode: botão **💡 Usar X e enviar** quando o motivo está fora da tabela e há um parecido: troca pelo da tabela e já manda para o jogo.
 - Aviso no Log Admin (e para o dono) quando a gamemode fica pausada mais de 15 min, e quando sai da pausa.
 - AutoFinalizador: anexos e ZIP no disco (pasta temporária por denúncia), não mais na memória; anexo acima de 50 MB não é baixado e fica como link da mensagem no tópico (não expira).
