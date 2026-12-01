@@ -234,7 +234,9 @@ async function gracefulShutdown(signal, exitCode = 0) {
     }
 }
 
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT',  () => gracefulShutdown('SIGINT'));
+// A marca de saída vai para o arquivo na hora (síncrona): se a hospedagem encerrar o processo
+// logo depois do sinal, o reinício não conta como queda.
+process.on('SIGTERM', () => { require('./utils/batimento').marcarSaidaLocal('SIGTERM'); gracefulShutdown('SIGTERM'); });
+process.on('SIGINT',  () => { require('./utils/batimento').marcarSaidaLocal('SIGINT'); gracefulShutdown('SIGINT'); });
 
 module.exports = client;

@@ -6,6 +6,10 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.2.2] - 2026-12-01
+### 🔧 Correções
+- Reinício pelo painel da hospedagem não aparece mais como queda: ao receber o sinal de desligar, o bot marca a saída num arquivo na hora, antes do banco. A mensagem de queda só fala em memória quando ela estava alta.
+
 ## [4.2.1] - 2026-12-01
 ### 🔧 Estabilidade
 - Exportação manual (botão Finalizar): anexos e partes do ZIP no disco (pasta temporária apagada no fim), não mais até 300 MB na memória. Era o último ponto que podia derrubar o bot por memória.
