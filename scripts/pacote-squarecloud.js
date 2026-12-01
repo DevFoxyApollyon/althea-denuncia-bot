@@ -11,7 +11,7 @@ const { novoZip } = require('../utils/zip');
 
 const RAIZ = path.join(__dirname, '..');
 const SAIDA = path.join(RAIZ, 'althea-squarecloud.zip');
-const FORA_DO_ZIP = ['node_modules/**', '.git/**', '.env', '.env.*', '*.zip', '.bash*', 'test/**', 'tttt/**', 'gamemode/**', '.claude/**', '.github/**', 'site/previaAdmin.js'];
+const FORA_DO_ZIP = ['node_modules/**', '.git/**', '.env', '.env.*', '*.zip', '.bash*', 'test/**', 'tttt/**', 'gamemode/**', '.claude/**', '.github/**', 'site/previaAdmin.js', '.althea-saida'];
 
 function lerConfig() {
   const texto = fs.readFileSync(path.join(RAIZ, 'squarecloud.app'), 'utf8');

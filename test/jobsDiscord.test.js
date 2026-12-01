@@ -131,3 +131,19 @@ test('memória: reinicia só acima de 2600 MB e depois de 5 min ligado', () => {
   assert.equal(deveReiniciar(2700, 60), false, 'acabou de ligar: não reinicia em loop');
   assert.equal(deveReiniciar(2000, 600), false);
 });
+
+test('batimento: saída marcada no arquivo (sinal de desligar) não conta como queda', () => {
+  const os = require('node:os');
+  const path = require('node:path');
+  const { quedaDaExecucaoAnterior, marcarSaidaLocal, lerSaidaLocal } = require('../utils/batimento');
+  const arquivo = path.join(os.tmpdir(), `althea-saida-teste-${process.pid}`);
+  const ultimoBatimento = new Date(Date.now() - 30000);
+  marcarSaidaLocal('SIGTERM', arquivo);
+  const saida = lerSaidaLocal(arquivo);
+  assert.equal(saida.motivo, 'SIGTERM');
+  assert.equal(lerSaidaLocal(arquivo), null, 'a marca é apagada depois de lida');
+  const doc = { vivoEm: ultimoBatimento, encerradoEm: null, rssMb: 200 };
+  assert.equal(quedaDaExecucaoAnterior(doc, saida), null, 'reinício pelo painel: não é queda');
+  assert.ok(quedaDaExecucaoAnterior(doc, null), 'sem marca: queda');
+  assert.ok(quedaDaExecucaoAnterior(doc, { em: ultimoBatimento.getTime() - 600000 }), 'marca velha (de antes): queda');
+});

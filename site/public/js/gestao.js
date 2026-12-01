@@ -143,8 +143,8 @@ function blocoDeErros() {
         el('span', { class: 'erros-quando' }, el('time', { datetime: item.em }, formatarData(item.em)), item.vezes > 1 && el('small', null, `${item.vezes} vezes`))))));
 }
 
-// Quedas sem aviso nos últimos 7 dias (a hospedagem encerrou o processo, quase sempre por
-// memória acima do plano). Vêm do batimento que o bot grava a cada minuto.
+// Quedas sem aviso nos últimos 7 dias (o processo parou sem marcar a saída: memória acima do
+// plano, queda sem erro ou reinício pelo painel da hospedagem). Vêm do batimento do bot.
 function indicadorDeQuedas(quedas) {
   if (!Array.isArray(quedas)) return null;
   const semana = quedas.filter(q => Date.now() - new Date(q.em).getTime() < 7 * 86400000);
