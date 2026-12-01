@@ -1,11 +1,11 @@
 {
   "name": "althea-denuncia-bot",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "ALTHEA — Bot Discord para gestão de denúncia, moderação, automações e arquivamento de logs.",
   "main": "index.js",
   "scripts": {
-    "start": "node --expose-gc --max-old-space-size=2560 index.js",
-    "dev": "nodemon --expose-gc --max-old-space-size=2560 index.js",
+    "start": "node --expose-gc --max-old-space-size=1536 --report-on-fatalerror --report-compact index.js",
+    "dev": "nodemon --expose-gc --max-old-space-size=1536 index.js",
     "lint": "eslint .",
     "test": "node --import ./test/helpers/silencio.js --test",
     "site:previa": "node site/previa.js",
@@ -37,6 +37,7 @@
     "nodemon": "^3.1.14"
   },
   "overrides": {
-    "glob": "^13.0.6"
+    "glob": "^13.0.6",
+    "minimatch": "^11.0.9"
   }
 }

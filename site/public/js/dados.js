@@ -6,6 +6,7 @@ import { carregarTeste, carregarTesteAdmin, carregarTestesPendentes } from './te
 import { carregarPainelDoBot } from './bot.js';
 import { carregarMotivosPonte } from './motivos.js';
 import { carregarLogins, carregarMetas, carregarSaude } from './gestao.js';
+import { carregarAoVivo, chegouPunicao } from './aoVivo.js';
 import { carregarRascunhoDaConta } from './nova.js';
 import { carregarSessoes } from './sessoes.js';
 import { carregarConfigDoSite } from './config.js';
@@ -223,6 +224,8 @@ export function ouvirListas() {
     else if (tipo === 'identificar') carregarNaoIdentificadas();
   });
   fluxoDasListas.addEventListener('acesso', () => atualizarAcesso());
+  // Punição aplicada pela gamemode (staff): tela Ao vivo e aviso de banimento.
+  fluxoDasListas.addEventListener('punicao', (evento) => { try { chegouPunicao(JSON.parse(evento.data)); } catch { /* evento inválido */ } });
 }
 
 // Os cargos ou o apelido mudaram no Discord: busca de novo o que a pessoa pode
@@ -309,6 +312,7 @@ export async function aoMudarRota() {
     if (rota.tipo === 'bot') carregarPainelDoBot();
     if (rota.tipo === 'motivos') carregarMotivosPonte();
     if (rota.tipo === 'saude') carregarSaude();
+    if (rota.tipo === 'ao-vivo') carregarAoVivo();
     if (rota.tipo === 'logins') carregarLogins();
     if (rota.tipo === 'metas') carregarMetas();
     if (rota.tipo === 'sessoes') carregarSessoes();

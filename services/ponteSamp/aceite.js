@@ -315,11 +315,15 @@ async function voltarParaCadeiaStaff(client, punicao) {
 // atual. Não mexe em quem foi editado à mão (regra "editado por ...") nem em quem está sem motivo. Quando a denúncia inteira fica com regra, a
 // mensagem do Discord troca "aguardando correção" por "liberado". Sem lista, confere a
 // fila toda (a tabela vale para todos os servidores). Devolve a lista atualizada.
-async function reclassificarFila({ client = null, lista = null, tabela = null } = {}) {
+// enviarComo: quem salvou a tabela. A punição que estava parada só por motivo fora da tabela
+// e ficou completa vai direto para o jogo em nome dela (o mesmo "Enviar ao jogo" do embed).
+async function reclassificarFila({ client = null, lista = null, tabela = null, enviarComo = null } = {}) {
   const fila = lista || await PontePunicao.find({ status: 'aceita' }).lean();
   const regras = tabela || (await obterTabela()).tabela;
+  const enviadas = [];
   for (const [i, p] of fila.entries()) {
     let mudou = false;
+    const estavaParada = (p.alvos || []).some(a => !a.removido && !a.regra);
     const alvos = (p.alvos || []).map(a => {
       if (a.removido || !a.motivo || /^editado por/i.test(a.regra || '')) return a;
       const c = classificarMotivo(a.motivo, regras);
@@ -341,7 +345,14 @@ async function reclassificarFila({ client = null, lista = null, tabela = null } 
     }
     // Modo gamemode: o embed "Punição esperando envio" mostra a punição nova.
     await require('./discordGm').atualizarMensagemGm(client, atualizada._id).catch(() => {});
+    if (enviarComo && estavaParada && atualizada.alvos.some(a => !a.removido) && atualizada.alvos.every(a => a.removido || a.regra)) {
+      const r = await require('./discordGm').enviarAoJogo({ client, punicaoId: atualizada._id, guildId: atualizada.guildId, staff: enviarComo })
+        .catch(erro => ({ erro: erro.message }));
+      if (r.ok) enviadas.push(String(atualizada._id));
+      else log.warn(`Punição ${atualizada._id} corrigida pela tabela, mas não foi enviada: ${r.erro}`);
+    }
   }
+  fila.enviadas = enviadas;
   return fila;
 }
 

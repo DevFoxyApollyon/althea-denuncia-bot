@@ -24,6 +24,15 @@ const RE_NONCE = /^[0-9a-f]{32}$/;
 const RE_SIG = /^[0-9a-f]{64}$/;
 const RE_VERSAO = /[^0-9A-Za-z._-]/g;
 const JANELA_RELOGIO_S = 60;
+// Respostas normais que não vão para o console do bot (continuam na auditoria do painel).
+const CODIGOS_SEM_LOG = ['PAUSADO', 'JA_BANIDO'];
+const jaAvisados = new Set();
+function avisarUmaVez(chave) {
+  if (jaAvisados.has(chave)) return false;
+  if (jaAvisados.size > 2000) jaAvisados.clear();
+  jaAvisados.add(chave);
+  return true;
+}
 const NONCE_MS = 10 * 60 * 1000;
 const MAX_NONCES = 20000;
 const BLOQUEIO_IP_MS = 10 * 60 * 1000;
@@ -230,7 +239,12 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
         : explicarCodigo(dados.codigo);
       const linha = `[PonteGm] Pedido ${r.pedido._id} (${descreverComando(r.pedido)}, ${quem}${org}): ${dados.status} (${dados.codigo})${tempo} - ${porque}`;
       // Só o que deu errado aparece no console; aplicada e simulada ficam na auditoria.
-      if (!['aplicada', 'simulada'].includes(dados.status)) log?.warn?.(linha);
+      // Pausada e já banida são normais e enchiam o log (a pausa devolve tudo a cada busca);
+      // limite por hora aparece uma vez por pedido.
+      const repetidoDoLimite = dados.codigo === 'LIMITE_HORA' && !avisarUmaVez(`limite:${r.pedido._id}`);
+      // Pausa longa (PAUSADO por mais de 15 min) vira um aviso só no Log Admin.
+      require('../../jobs/alertaGamemode').registrarRespostaDaGamemode(conexao, dados.codigo);
+      if (!['aplicada', 'simulada'].includes(dados.status) && !CODIGOS_SEM_LOG.includes(dados.codigo) && !repetidoDoLimite) log?.warn?.(linha);
       if (r.reenvio) {
         log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: TIMEOUT na primeira tentativa. Esperando 2 min por uma resposta atrasada; sem ela, reenvia sozinho uma vez.`);
       }

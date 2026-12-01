@@ -6,6 +6,35 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.2.0] - 2026-11-30
+### ✨ Novidades
+- **Ao vivo** (site, staff): cada punição que a gamemode aplica aparece na hora, como "Antho 1039 tomou banimento por SAAV · 3 dias + 1 aviso". Aviso na tela em qualquer página do site e notificação do navegador com o site em segundo plano (dá para desligar).
+- Painel da ponte, **Esperando envio**: o resultado do **Enviar ao jogo** aparece na própria linha (antes, um erro como "motivo fora da tabela" ficava só no topo da página); botão **Salvar e enviar ao jogo** no Corrigir; a lista se atualiza sozinha a cada 15 s.
+- Tabela de motivos salva (site ou Discord): a punição que esperava envio só por causa do motivo é corrigida e vai direto para o jogo, em nome de quem salvou.
+- Estabilidade: com a memória acima de 2600 MB (o plano tem 3000), o bot reinicia sozinho de forma limpa em vez de ser morto sem aviso.
+- Batimento a cada minuto: se o bot cair sem avisar, na volta o log mostra quando foi, a memória e o que ele fazia, e a Saúde do site mostra as quedas da semana.
+- Espelho dos tópicos: anexo acima de 25 MB vai como link da mensagem original (não expira), sem baixar e reenviar o vídeo.
+- Embed da gamemode: botão **💡 Usar X e enviar** quando o motivo está fora da tabela e há um parecido: troca pelo da tabela e já manda para o jogo.
+- Aviso no Log Admin (e para o dono) quando a gamemode fica pausada mais de 15 min, e quando sai da pausa.
+- AutoFinalizador: anexos e ZIP no disco (pasta temporária por denúncia), não mais na memória; anexo acima de 50 MB não é baixado e fica como link da mensagem no tópico (não expira).
+- Saúde do bot (site): bloco **Jobs do bot**, com a última rodada, a duração, as rodadas puladas e os erros de cada job.
+
+### 🔧 Correções
+- AutoFinalizador e exportação: "ZipArchive is not a constructor" na hospedagem. O zip agora sai com o archiver 8 ou com o 7 (`utils/zip.js`).
+- Log mais limpo: respostas PAUSADO e JA_BANIDO da gamemode não vão mais para o console (continuam na auditoria); LIMITE_HORA aparece uma vez por pedido; embed da gamemode apagado deixa de gerar "Unknown Message" a cada resposta.
+- Downloads de anexos com 60 s de prazo (era 15 s); na exportação manual o prazo agora cancela o download de verdade, e arquivo grande demais pelo cabeçalho nem é baixado.
+- Diagnóstico de queda: memória medida a cada 15 s (log ao passar de 1200, 1800 e 2400 MB), aviso de travamento acima de 3 s, linha de saída do processo e o que o bot fazia na hora; relatório do Node em erro fatal (`--report-on-fatalerror`).
+- Memória: heap do JavaScript de 2560 para 1536 MB (os vídeos ficam fora do heap e o plano tem 3000 MB no total); anexos por denúncia até 150 MB; com o processo acima de 2000 MB o AutoFinalizador adia o lote; memória alta aparece no log a cada 10 min.
+- AutoFinalizador: denúncia que falha espera 30 min, depois 2 h e 6 h antes de tentar de novo (antes tentava a cada 3 min, baixando os mesmos vídeos de novo e de novo).
+- Vídeos grandes com a rede da hospedagem limitada: prazo do Discord de 15 s para 60 s (espelho e ZIP do AutoFinalizador); anexo que não copia vai como link no espelho, em vez de sumir.
+- Poller de apelidos: o apelido colocado pelo bot de registro nunca era lido (o laço recebia o par da Collection, não a entrada). Agora as contas novas entram pelo registro de auditoria, como era a ideia.
+
+### ⚙️ Por dentro
+- Config pelo cache no rank, no AutoFinalizador e no painel; AutoFinalizador no agendador.
+- Formulário de punição em `Handlers/statusDenuncia/modalPunicao.js`.
+- Testes do aviso de reivindicação, do poller de apelidos, do Ao vivo e do formulário de punição.
+- Lint sem avisos; `npm audit` zerado (minimatch 11 por override).
+
 ## [4.1.0] - 2026-11-30
 Manutenção: dependências na versão nova, código mais organizado e mais testes.
 

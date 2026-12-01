@@ -276,3 +276,40 @@ test('mensagem de aceite: "Abrir Ticket" ao lado do "Corrigir dados" só com a i
   assert.deepEqual(rotulos({ channels: { ponteTickets: '123' } }), ['corrigir_denuncia_aceita', 'abrir_ticket_denuncia']);
   assert.deepEqual(rotulos({ channels: { ponteTickets: '123' }, botaoTicketRevisao: false }), ['corrigir_denuncia_aceita']);
 });
+
+test('formulário de punição (modalPunicao.js): sem a denúncia guardada, avisa; com data errada, recusa', async () => {
+  const { handlePunishmentModal, denunciasMap } = require('../Handlers/statusDenuncia/acoesStatus');
+  const respostas = [];
+  const interacao = (campos) => ({
+    user: { id: '42' }, guild: { id: '1' }, deferred: false, replied: false,
+    isModalSubmit: () => true, isRepliable: () => true,
+    deferReply: async function () { this.deferred = true; },
+    editReply: async (p) => { respostas.push(typeof p === 'string' ? p : p.content); },
+    reply: async (p) => { respostas.push(typeof p === 'string' ? p : p.content); },
+    followUp: async (p) => { respostas.push(typeof p === 'string' ? p : p.content); },
+    fields: { getTextInputValue: (id) => campos[id] ?? '' }
+  });
+  await handlePunishmentModal(interacao({}));
+  assert.match(respostas.at(-1), /Dados da denúncia não encontrados/);
+
+  denunciasMap.set('42', { denuncia: { _id: 'x' }, messageUrl: '' });
+  await handlePunishmentModal(interacao({ acusadoId: '123', motivo: 'RDM', data: '2026-11-30' }));
+  assert.match(respostas.at(-1), /Formato de data inválido/);
+  denunciasMap.delete('42');
+});
+
+test('espelho: anexo pequeno é copiado; vídeo grande vai como link da mensagem', async () => {
+  const { enviarAnexosEspelho } = require('../Handlers/messageEvents');
+  const enviados = [];
+  const espelho = { guild: { premiumTier: 3 }, send: async (p) => { enviados.push(p); return {}; } };
+  const anexos = new Map([
+    ['1', { id: '1', name: 'print.png', size: 2 * 1024 * 1024, url: 'https://cdn/print.png' }],
+    ['2', { id: '2', name: 'clip.mp4', size: 60 * 1024 * 1024, url: 'https://cdn/clip.mp4' }]
+  ]);
+  const mensagem = { url: 'https://discord.com/channels/1/2/3', attachments: anexos };
+  await enviarAnexosEspelho(espelho, mensagem, { warn: () => {} });
+  assert.equal(enviados.length, 2);
+  assert.equal(enviados[0].files?.[0]?.name, 'print.png', 'pequeno: copiado');
+  assert.equal(enviados[1].files, undefined, 'grande: sem cópia');
+  assert.match(enviados[1].content, /clip\.mp4.*60\.0 MB.*discord\.com\/channels\/1\/2\/3/);
+});

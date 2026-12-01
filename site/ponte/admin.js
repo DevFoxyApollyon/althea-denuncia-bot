@@ -226,7 +226,7 @@ function criarAdmin({ client, config, log, arquivoEnv }) {
   router.get('/api/esperando', rota(async (req, res) => {
     const guildId = String(req.query.guildId || '');
     if (!/^\d{5,25}$/.test(guildId)) return res.status(400).json({ erro: 'ID inválido.' });
-    const lista = await PontePunicao.find({ guildId, status: 'aceita' }).sort({ criadoEm: 1 }).limit(50).lean();
+    const lista = await PontePunicao.find({ guildId, status: 'aceita' }).sort({ criadoEm: 1, _id: 1 }).limit(50).lean();
     const pedidos = await PontePedidoGm.find({ punicaoId: { $in: lista.map(p => p._id) } }, { punicaoId: 1, alvoId: 1, rodada: 1, status: 1, codigo: 1 }).sort({ rodada: -1 }).lean();
     const { pedidoDoAlvo, descreverPunicao } = require('../../services/ponteSamp/discordGm');
     const servidor = await PonteServidor.findOne({ guildId }).lean();

@@ -122,6 +122,9 @@ function registrarRotasDeGestao(router, { client }) {
       finalizador: { naFila: filaDoFinalizador, abertas },
       dms: { pausadaAte: pausa > Date.now() ? new Date(pausa) : null, avisosExtras: avisosExtrasLigados() },
       backups,
+      jobs: require('../../utils/agendador').estadoDosJobs(),
+      // Quedas sem aviso (a hospedagem encerrou o processo), vistas pelo batimento.
+      quedas: (await require('../../utils/batimento').resumoDoBatimento().catch(() => ({ quedas: [] }))).quedas,
       agora: new Date()
     });
   }));

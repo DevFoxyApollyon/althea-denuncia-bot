@@ -33,7 +33,8 @@ const COLECOES_PERMANENTES = [
   'ponteconexoesgm',  // credenciais da ponte com a gamemode (segredo cifrado)
   'ponteacessosadmin', // pessoas liberadas pelo dono no painel da ponte (/admin)
   'bloqueiosbot',     // pessoas bloqueadas pelo dono no bot inteiro (painel da ponte)
-  'senhastaffs'        // senha da staff para aceitar e recusar na Cadeia Staff (só o hash)
+  'senhastaffs',       // senha da staff para aceitar e recusar na Cadeia Staff (só o hash)
+  'batimentobots'      // batimento do bot e as últimas quedas sem aviso (um documento só)
 ];
 
 // Prazo em dias, contado da criação do registro. O que não está aqui (nem nas

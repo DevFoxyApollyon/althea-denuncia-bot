@@ -44,9 +44,20 @@ function ouvirAcesso(userId, aoMudar) {
   return () => eventos.off(canal, aoMudar);
 }
 
+// Punição aplicada pela gamemode (tela Ao vivo e aviso de banimento no site).
+function avisarPunicao(guildId, item) {
+  if (guildId) eventos.emit(`punicao:${guildId}`, item);
+}
+
+function ouvirPunicoes(guildId, aoChegar) {
+  const canal = `punicao:${guildId}`;
+  eventos.on(canal, aoChegar);
+  return () => eventos.off(canal, aoChegar);
+}
+
 function ouvirStatus(aoMudar) {
   eventos.on('status', aoMudar);
   return () => eventos.off('status', aoMudar);
 }
 
-module.exports = { avisarMudanca, ouvirMudancas, avisarStatus, ouvirStatus, avisarServidor, ouvirServidor, avisarAcesso, ouvirAcesso };
+module.exports = { avisarMudanca, ouvirMudancas, avisarStatus, ouvirStatus, avisarServidor, ouvirServidor, avisarAcesso, ouvirAcesso, avisarPunicao, ouvirPunicoes };

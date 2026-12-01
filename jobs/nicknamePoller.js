@@ -139,7 +139,9 @@ async function verificarNicknames(client) {
             );
 
             const ultimasEntradas = new Map();
-            for (const entry of entradasBot) {
+            // entries é uma Collection (Map): sem o .values(), o laço recebia [id, entrada] e
+            // nenhum apelido do bot de registro era lido.
+            for (const entry of entradasBot.values()) {
                 const userId = entry.target?.id;
                 if (userId && !ultimasEntradas.has(userId)) {
                     ultimasEntradas.set(userId, entry);
@@ -278,4 +280,4 @@ function iniciarPoller(client) {
     });
 }
 
-module.exports = { iniciarPoller };
+module.exports = { iniciarPoller, verificarNicknames };

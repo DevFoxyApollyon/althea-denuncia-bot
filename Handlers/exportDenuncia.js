@@ -11,7 +11,7 @@ const EXPORT_CONSTANTS = {
   COOLDOWN_SECONDS: 30,
   FILES_PER_MESSAGE: 1,
   TIMEZONE: 'America/Sao_Paulo',
-  FETCH_TIMEOUT_MS: 15000,
+  FETCH_TIMEOUT_MS: 60000,
   MAX_TOTAL_DOWNLOAD_BYTES: 300 * 1024 * 1024,
   MAX_SINGLE_DOWNLOAD_BYTES: 100 * 1024 * 1024,
   AVATAR_SIZE: 64,
@@ -37,11 +37,27 @@ function getGuildUploadLimitBytes(guild) {
   return Math.max(Math.min(limiteBase - 1 * 1024 * 1024, EXPORT_CONSTANTS.MAX_UPLOAD_BYTES), 1 * 1024 * 1024);
 }
 
-function fetchWithTimeout(url, timeout = EXPORT_CONSTANTS.FETCH_TIMEOUT_MS) {
-  return Promise.race([
-    fetch(url),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeout)),
-  ]);
+// O prazo cancela o download de verdade (antes só parava de esperar, e o arquivo continuava
+// baixando em segundo plano, ocupando rede e memória).
+async function fetchWithTimeout(url, timeout = EXPORT_CONSTANTS.FETCH_TIMEOUT_MS) {
+  const controle = new AbortController();
+  const relogio = setTimeout(() => controle.abort(), timeout);
+  try {
+    const res = await fetch(url, { signal: controle.signal });
+    // Grande demais pelo cabeçalho: nem baixa (quem chama confere o tamanho e pula).
+    const declarado = Number(res.headers.get('content-length') || 0);
+    if (!res.ok || (declarado && declarado > EXPORT_CONSTANTS.MAX_SINGLE_DOWNLOAD_BYTES)) {
+      controle.abort();
+      return { ok: res.ok, status: res.status, headers: res.headers, arrayBuffer: async () => new ArrayBuffer(0) };
+    }
+    // O corpo também precisa caber no prazo: lê aqui, ainda com o relógio valendo.
+    const corpo = await res.arrayBuffer();
+    return { ok: res.ok, status: res.status, headers: res.headers, arrayBuffer: async () => corpo };
+  } catch (erro) {
+    throw new Error(erro?.name === 'AbortError' ? 'timeout' : erro?.message || 'falha no download', { cause: erro });
+  } finally {
+    clearTimeout(relogio);
+  }
 }
 
 async function fetchAllThreadMessages(thread) {
@@ -433,7 +449,6 @@ async function handleExportButton(interaction) {
     ].filter(Boolean))];
     const logsChannels = (await Promise.all(logChannelIds.map(channelId => buscarCanal(interaction.client, channelId))))
       .filter(channel => channel?.isTextBased?.());
-    const logsChannel = logsChannels[0] || null;
     const maxUploadBytes = logsChannels.length
       ? Math.min(...logsChannels.map(channel => getGuildUploadLimitBytes(channel.guild || guild)))
       : getGuildUploadLimitBytes(guild);

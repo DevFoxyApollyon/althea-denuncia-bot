@@ -49,6 +49,20 @@ async function handleEnviarGm(interaction) {
   }).catch(() => {});
 }
 
+// "Usar X e enviar": troca o motivo fora da tabela pelo parecido e já manda para o jogo.
+async function handleUsarSugestaoGm(interaction) {
+  const [punicaoId] = partes(interaction.customId, gm.BOTAO_USAR_SUGESTAO) || [];
+  if (!punicaoId || !(await exigirResponsavel(interaction))) return;
+  await interaction.deferReply({ flags: [MessageFlags.Ephemeral] });
+  const r = await gm.usarSugestaoEEnviar({ client: interaction.client, punicaoId, guildId: interaction.guild.id, staff: staffDe(interaction) })
+    .catch((erro) => ({ erro: erro.message }));
+  await interaction.editReply({
+    content: r.erro
+      ? `❌ ${r.erro}`
+      : `💡 Motivo da tabela aplicado em ${r.trocados} jogador(es) e 📤 ${r.pedidos} pedido(s) na fila da gamemode.${r.teste ? ' 🧪 Modo teste ligado: a gamemode só vai simular.' : ''}`
+  }).catch(() => {});
+}
+
 async function handleCancelarGm(interaction) {
   const [punicaoId] = partes(interaction.customId, gm.BOTAO_CANCELAR) || [];
   if (!punicaoId || !(await exigirResponsavel(interaction))) return;
@@ -211,4 +225,4 @@ async function handleIncertoDaPunicaoGm(interaction) {
   await interaction.editReply({ content: texto }).catch(() => {});
 }
 
-module.exports = { handleIncertoDaPunicaoGm, handleEnviarGm, handleCancelarGm, handleSemJogoGm, handleEditarGm, handleMenuAlvoGm, handleModalAlvoGm, handleIncertoGm, modalDoAlvo, comTabelaAtual, alvoNovo };
+module.exports = { handleUsarSugestaoGm, handleIncertoDaPunicaoGm, handleEnviarGm, handleCancelarGm, handleSemJogoGm, handleEditarGm, handleMenuAlvoGm, handleModalAlvoGm, handleIncertoGm, modalDoAlvo, comTabelaAtual, alvoNovo };

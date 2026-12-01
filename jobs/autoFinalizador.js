@@ -1,10 +1,15 @@
 const chalk = require('chalk');
+const { memoriaLivreParaTrabalhoPesado, textoDaMemoria, marcarAtividade } = require('../utils/memoria');
+const { agendar } = require('../utils/agendador');
+const { getConfig: getCachedConfig } = require('../utils/configCache');
 const { CODIGOS_ESPERADOS, dmPausada, registrarErroDeDM } = require('../utils/dmSegura');
 const { AttachmentBuilder, EmbedBuilder } = require('discord.js');
 const Denuncia = require('../models/Denuncia');
-const Config = require('../models/Config');
 const { toBrasiliaDate } = require('../utils/dateUtils');
-const { safeFileName, buildZipBuffer } = require('../utils/exportUtils');
+const { safeFileName } = require('../utils/exportUtils');
+const path = require('node:path');
+const fsp = require('node:fs/promises');
+const { criarPastaTemp, apagarPasta, baixarParaArquivo, zipParaArquivo } = require('../utils/arquivosTemp');
 const { HTML_EXPORT, makeStatusMeta, generateHtmlString, buildPreviewHtml } = require('../utils/htmlFinalizador');
 const { buscarCanal } = require('../utils/denunciaMensagens');
 const { fecharEspelhos } = require('../utils/espelhos');
@@ -79,9 +84,12 @@ const TIMEOUT_GLOBAL_CICLO_MS = 10 * 60 * 1000;
 const EXPORT = {
     MAX_UPLOAD_BYTES:           100 * 1024 * 1024,
     TIMEZONE:                   HTML_EXPORT.TIMEZONE,
-    FETCH_TIMEOUT_MS:           15000,
-    MAX_TOTAL_DOWNLOAD_BYTES:   300 * 1024 * 1024,
-    MAX_SINGLE_DOWNLOAD_BYTES:  100 * 1024 * 1024,
+    // 60 s (era 15): vídeo grande com a rede da hospedagem limitada não baixa em 15 s.
+    FETCH_TIMEOUT_MS:           60000,
+    // 150 MB por denúncia (era 300): os anexos ficam na memória até o ZIP sair.
+    MAX_TOTAL_DOWNLOAD_BYTES:   150 * 1024 * 1024,
+    // Acima de 50 MB o anexo não é baixado: fica o link da mensagem (economiza a rede).
+    MAX_SINGLE_DOWNLOAD_BYTES:  50 * 1024 * 1024,
     AVATAR_SIZE:                HTML_EXPORT.AVATAR_SIZE,
     GUILD_ICON_SIZE:            HTML_EXPORT.GUILD_ICON_SIZE,
 };
@@ -206,7 +214,10 @@ function mbStr(bytes) {
 }
 
 function msStr(ms) {
-    return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+    if (ms < 1000) return `${ms}ms`;
+    if (ms < 60 * 1000) return `${(ms / 1000).toFixed(1)}s`;
+    if (ms < 60 * 60 * 1000) return `${Math.round(ms / 60000)} min`;
+    return `${+(ms / 3600000).toFixed(1)} h`;
 }
 
 function logMemoria(label = '') {
@@ -289,24 +300,23 @@ class ZipBatcher {
         this.partIndex    = 0;
     }
 
-    async add(name, content) {
-        
-        
-        
-        if (content.length > this.maxBytes) {
+    // conteudo: Buffer (HTML, avatar, lista de links) ou { caminho, tamanho } (anexo no disco).
+    async add(name, conteudo) {
+        const tamanho = Buffer.isBuffer(conteudo) ? conteudo.length : conteudo.tamanho;
+        if (tamanho > this.maxBytes) {
             log.warn(
-                `Arquivo "${name}" (${mbStr(content.length)}) excede o limite de upload deste servidor ` +
+                `Arquivo "${name}" (${mbStr(tamanho)}) excede o limite de upload deste servidor ` +
                 `(${mbStr(this.maxBytes)}) mesmo sozinho — descartado do arquivamento.`,
                 this.meta
             );
             return;
         }
 
-        if (this.currentSize + content.length > this.maxBytes && this.currentBatch.length > 0) {
+        if (this.currentSize + tamanho > this.maxBytes && this.currentBatch.length > 0) {
             await this._flush();
         }
-        this.currentBatch.push({ name, content });
-        this.currentSize += content.length;
+        this.currentBatch.push(Buffer.isBuffer(conteudo) ? { name, content: conteudo } : { name, caminho: conteudo.caminho });
+        this.currentSize += tamanho;
     }
 
     async _flush() {
@@ -327,13 +337,17 @@ class ZipBatcher {
 async function enviarParteComSplit(items, meta, ctx) {
     if (items.length === 0) return;
 
-    let buf = await buildZipBuffer(items);
-
     ctx.contador.valor++;
     const numeroParte = ctx.contador.valor;
     const partLabel   = `**[ARQUIVAMENTO AUTOMATICO - PARTE ${numeroParte}]**`;
 
-    let zipAttachment = new AttachmentBuilder(buf, {
+    // O ZIP é montado no disco (pasta temporária da denúncia), não na memória.
+    marcarAtividade(`AutoFinalizador: montando ZIP com ${items.length} arquivo(s) da denúncia ${meta.denunciaId}`);
+    const caminhoZip = path.join(ctx.pasta, `parte-${numeroParte}-${Date.now()}.zip`);
+    const tamanhoZip = await zipParaArquivo(items, caminhoZip);
+    marcarAtividade(`AutoFinalizador: enviando ZIP de ${mbStr(tamanhoZip)} da denúncia ${meta.denunciaId}`);
+
+    let zipAttachment = new AttachmentBuilder(caminhoZip, {
         name: `${ctx.baseFileName}_PARTE_${numeroParte}.zip`,
     });
 
@@ -356,13 +370,12 @@ async function enviarParteComSplit(items, meta, ctx) {
         if (isErroEntidadeGrandeDemais(err) && items.length > 1) {
             ctx.contador.valor--; 
             log.warn(
-                `Parte ${numeroParte} (${items.length} arquivo(s), ${mbStr(buf.length)}) excedeu o limite de ` +
+                `Parte ${numeroParte} (${items.length} arquivo(s), ${mbStr(tamanhoZip)}) excedeu o limite de ` +
                 `upload deste servidor — dividindo em partes menores e tentando novamente.`,
                 meta
             );
-            buf = null; // eslint-disable-line no-useless-assignment -- solta o buffer para o GC
-            zipAttachment.attachment = null;
             zipAttachment = null;
+            await fsp.rm(caminhoZip, { force: true }).catch(() => {});
 
             const meio = Math.ceil(items.length / 2);
             await enviarParteComSplit(items.slice(0, meio), meta, ctx);
@@ -373,7 +386,7 @@ async function enviarParteComSplit(items, meta, ctx) {
 
         if (isErroEntidadeGrandeDemais(err)) {
             log.warn(
-                `Arquivo "${items[0]?.name}" (${mbStr(buf.length)}) sozinho excede o limite de upload ` +
+                `Arquivo "${items[0]?.name}" (${mbStr(tamanhoZip)}) sozinho excede o limite de upload ` +
                 `deste servidor — descartado do arquivamento.`,
                 meta
             );
@@ -384,13 +397,23 @@ async function enviarParteComSplit(items, meta, ctx) {
     }
 
     for (const item of items) item.content = null;
-    zipAttachment.attachment = null;
     zipAttachment = null;
-    buf = null; // eslint-disable-line no-useless-assignment -- solta o buffer para o GC
+    await fsp.rm(caminhoZip, { force: true }).catch(() => {});
     await runGcComLog(`pós-parte-${numeroParte}`, meta);
 }
 
+// Cada denúncia tem uma pasta temporária para os anexos e o ZIP; ela some no fim.
 async function finalizarDenuncia(client, denuncia, signal = null) {
+    let pasta = null;
+    try {
+        pasta = await criarPastaTemp();
+        return await finalizarDenunciaNaPasta(client, denuncia, signal, pasta);
+    } finally {
+        await apagarPasta(pasta);
+    }
+}
+
+async function finalizarDenunciaNaPasta(client, denuncia, signal, pasta) {
     let guild     = null;
     let guildName = '';
     let houveErroCritico = false;
@@ -405,7 +428,7 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
         }
 
         const [config, fetchedGuild] = await Promise.all([
-            Config.findOne({ guildId: denuncia.guildId }).lean(),
+            getCachedConfig(denuncia.guildId),
             Promise.resolve(client.guilds.cache.get(denuncia.guildId)),
         ]);
 
@@ -564,6 +587,7 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
                 const batcher = new ZipBatcher(maxUploadBytes, async (items) => {
                     await enviarParteComSplit(items, meta, {
                         logsChannels: [logsChannel],
+                        pasta,
                         baseFileName,
                         contador: contadorPartes,
                         estado: estadoEnvio,
@@ -592,29 +616,33 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
                         const bytesRestantes = EXPORT.MAX_TOTAL_DOWNLOAD_BYTES - downloadedBytes;
                         
                         const limiteEfetivo  = Math.min(EXPORT.MAX_SINGLE_DOWNLOAD_BYTES, bytesRestantes);
-                        const resultado = await fetchBufferComTimeout(attachment.url, EXPORT.FETCH_TIMEOUT_MS, signal, limiteEfetivo);
+                        // Vídeo grande não é baixado: fica o link da mensagem (não expira, o
+                        // tópico é só arquivado), economizando rede da hospedagem.
+                        const anexo = { nome: attachment.name || 'arquivo', url: msg.url || attachment.url, tamanho: attachment.size || 0 };
+                        if (attachment.size && attachment.size > limiteEfetivo) {
+                            for (const { logsChannel } of channelBatchers) anexosNaoArquivadosPorCanal.get(logsChannel.id).push(anexo);
+                            log.info(`Anexo grande (${mbStr(attachment.size)}) fica como link da mensagem: ${anexo.nome}`, meta);
+                            continue;
+                        }
+                        marcarAtividade(`AutoFinalizador: baixando "${anexo.nome}" (${mbStr(attachment.size || 0)}) da denúncia ${meta.denunciaId}`);
+                        const caminho = path.join(pasta, `anexo-${anexosBaixados}-${attachment.id || Date.now()}`);
+                        const resultado = await baixarParaArquivo(attachment.url, caminho, { timeout: EXPORT.FETCH_TIMEOUT_MS, signal, maxBytes: limiteEfetivo });
                         if (!resultado.ok) {
                             if (resultado.tooLarge) {
-                                const anexoGrande = { nome: attachment.name || 'arquivo', url: attachment.url };
-                                for (const { logsChannel } of channelBatchers) {
-                                    anexosNaoArquivadosPorCanal.get(logsChannel.id).push(anexoGrande);
-                                }
-                                log.warn(`Anexo preservado como link por exceder o limite de tamanho: ${attachment.url}`, meta);
+                                for (const { logsChannel } of channelBatchers) anexosNaoArquivadosPorCanal.get(logsChannel.id).push(anexo);
+                                log.info(`Anexo grande fica como link da mensagem: ${anexo.nome}`, meta);
                             }
                             continue;
                         }
-                        let buf = resultado.buffer;
-                        downloadedBytes += buf.length;
-                        const anexo = { nome: attachment.name || 'arquivo', url: attachment.url };
+                        downloadedBytes += resultado.bytes;
                         for (const { logsChannel, maxUploadBytes, batcher } of channelBatchers) {
-                            if (buf.length > maxUploadBytes) {
+                            if (resultado.bytes > maxUploadBytes) {
                                 anexosNaoArquivadosPorCanal.get(logsChannel.id).push(anexo);
                                 continue;
                             }
-                            await batcher.add(`anexos/${attachmentNameByUrl.get(attachment.url)}`, buf);
+                            await batcher.add(`anexos/${attachmentNameByUrl.get(attachment.url)}`, { caminho, tamanho: resultado.bytes });
                         }
                         anexosBaixados++;
-                        buf = null;
                     } catch (err) {
                         log.warn(`Falha ao baixar attachment: ${err.message}`, meta);
                     }
@@ -661,7 +689,7 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
                 if (anexosNaoArquivados.length > 0) {
                     const linksAnexos = [
                         `Anexos grandes não incluídos no ZIP da denúncia ${denuncia.messageId}`,
-                        'Os arquivos abaixo excederam o limite deste canal e foram preservados pelos links originais:',
+                        'Os arquivos abaixo são grandes demais para o ZIP e ficaram como link da mensagem no tópico da denúncia (o link não expira):',
                         '',
                         ...anexosNaoArquivados.flatMap((anexo, index) => [
                             `${index + 1}. ${anexo.nome}`,
@@ -686,9 +714,9 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
                     // O Discord aceita até 2000 caracteres por mensagem: os links vão em
                     // quantas mensagens precisar (cada link do CDN tem uns 250).
                     const mensagens = [];
-                    let atual = '⚠️ **Anexos grandes não incluídos no ZIP deste canal**\nOs arquivos abaixo excedem o limite de upload e foram preservados como links:';
+                    let atual = '⚠️ **Anexos grandes não incluídos no ZIP deste canal**\nFicaram como link da mensagem no tópico da denúncia (o link não expira):';
                     for (const anexo of anexosNaoArquivados) {
-                        const item = `📎 **${String(anexo.nome).slice(0, 100)}**\n${String(anexo.url).slice(0, 1800)}`;
+                        const item = `📎 **${String(anexo.nome).slice(0, 100)}**${anexo.tamanho ? ` (${mbStr(anexo.tamanho)})` : ''}\n${String(anexo.url).slice(0, 1800)}`;
                         if (atual.length + item.length + 2 > 2000) { mensagens.push(atual); atual = item; } else atual += `\n\n${item}`;
                     }
                     mensagens.push(atual);
@@ -896,7 +924,8 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
                     if (novoTexto !== mainMsg.content) await mainMsg.edit({ content: novoTexto });
                 }
             } catch (err) {
-                log.warn(`Falha ao editar mensagem principal: ${err.message}`, meta);
+                // Mensagem apagada (10008): não há o que editar.
+                if (err?.code !== 10008) log.warn(`Falha ao editar mensagem principal: ${err.message}`, meta);
             }
             channel.messages.cache.clear();
         }
@@ -941,6 +970,22 @@ async function finalizarDenuncia(client, denuncia, signal = null) {
 
 let cicloContador = 0;
 
+// Denúncia que falha espera cada vez mais antes de tentar de novo: 30 min, 2 h e depois 6 h.
+// Sem isso, uma falha que se repete (ex.: o erro do ZIP) baixava os mesmos vídeos a cada
+// 3 minutos, por horas, e a hospedagem pausou o bot pelo tráfego.
+const ESPERAS_APOS_FALHA_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000, 6 * 60 * 60 * 1000];
+const esperaAposFalha = new Map(); // denunciaId → { falhas, proximaEm }
+
+function registrarFalha(denunciaId, agora = Date.now()) {
+    const falhas = (esperaAposFalha.get(denunciaId)?.falhas || 0) + 1;
+    const espera = ESPERAS_APOS_FALHA_MS[Math.min(falhas, ESPERAS_APOS_FALHA_MS.length) - 1];
+    if (esperaAposFalha.size > 1000) esperaAposFalha.delete(esperaAposFalha.keys().next().value);
+    esperaAposFalha.set(denunciaId, { falhas, proximaEm: agora + espera });
+    return espera;
+}
+
+const emEspera = (agora = Date.now()) => [...esperaAposFalha.entries()].filter(([, e]) => e.proximaEm > agora).map(([id]) => id);
+
 async function verificarEFinalizarDenuncias(client, signal = null) {
     const cicloId     = ++cicloContador;
     const cicloInicio = Date.now();
@@ -956,7 +1001,9 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
     };
     const naFila = await Denuncia.countDocuments(filtroFila).catch(() => 0);
     const lote   = loteDaFila(naFila);
-    const denuncias  = await Denuncia.find(filtroFila)
+    // As que falharam há pouco ficam de fora até a hora da próxima tentativa.
+    const esperando = emEspera();
+    const denuncias  = await Denuncia.find(esperando.length ? { ...filtroFila, _id: { $nin: esperando } } : filtroFila)
     .sort({ dataCriacao: 1 })
     .limit(lote)
     .lean();
@@ -976,9 +1023,15 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
             log.warn('Ciclo abortado por timeout global, interrompendo processamento do lote.', cicloMeta);
             break;
         }
+        // Memória alta: não baixa mais vídeos agora (a hospedagem mata o bot acima do limite).
+        if (!await memoriaLivreParaTrabalhoPesado()) {
+            log.warn(`Memória alta (${textoDaMemoria()}): o resto do lote fica para o próximo ciclo.`, cicloMeta);
+            break;
+        }
 
         const denuncia = denuncias[i];
         const itemMeta = { ...cicloMeta, denunciaId: String(denuncia._id) };
+        marcarAtividade(`AutoFinalizador: denúncia ${denuncia._id}`);
         const inicio   = Date.now();
         log.info(
             `[${i + 1}/${denuncias.length}] Iniciando finalização — ` +
@@ -992,16 +1045,20 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
             const duracao = Date.now() - inicio;
             if (sucesso) {
                 finalizadas++;
+                esperaAposFalha.delete(String(denuncia._id));
                 log.success(`Finalizada em ${chalk.white(msStr(duracao))}`, itemMeta);
             } else {
                 erros++;
-                log.error(`Falha ao finalizar após ${chalk.white(msStr(duracao))}`, itemMeta);
+                const espera = registrarFalha(String(denuncia._id));
+                log.error(`Falha ao finalizar após ${chalk.white(msStr(duracao))} — nova tentativa em ${msStr(espera)}`, itemMeta);
             }
         } catch (err) {
             erros++;
             const duracao = Date.now() - inicio;
-            log.error(`Erro inesperado após ${msStr(duracao)} — ${err.message}`, itemMeta);
+            const espera = registrarFalha(String(denuncia._id));
+            log.error(`Erro inesperado após ${msStr(duracao)} — ${err.message} — nova tentativa em ${msStr(espera)}`, itemMeta);
         }
+        marcarAtividade('');
         await runGcComLog('pós-denuncia', itemMeta);
         if (i < denuncias.length - 1) await sleep(DELAY_ENTRE_ITENS_MS);
     }
@@ -1060,10 +1117,10 @@ function iniciarAutoFinalizador(client) {
         log.info(`Próxima verificação agendada para daqui a ${msStr(INTERVALO_CICLO_MS)}.`);
     };
 
-    const timer = setInterval(executar, INTERVALO_CICLO_MS);
-    timer.unref?.();
-    setTimeout(executar, 30 * 1000);
-    return timer;
+    // Pastas temporárias que sobraram de uma queda no meio de uma finalização.
+    require('../utils/arquivosTemp').limparTempAntigos().then(n => { if (n) log.info(`${n} pasta(s) temporária(s) antiga(s) apagada(s).`); }).catch(() => {});
+    // Pelo agendador: aparece na Saúde do site (última rodada, duração e erros).
+    return agendar('autoFinalizador', executar, INTERVALO_CICLO_MS, { atrasoInicialMs: 30 * 1000 });
 }
 
-module.exports = { iniciarAutoFinalizador, fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar };
+module.exports = { iniciarAutoFinalizador, fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar, registrarFalha, emEspera, ZipBatcher, enviarParteComSplit };

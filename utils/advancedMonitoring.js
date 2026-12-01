@@ -256,7 +256,6 @@ class AdvancedMonitor {
   }
 
   getPerformanceStats() {
-    const memory = this.metrics.performance.memoryUsage;
     const responseTimes = this.metrics.performance.responseTimes;
 
     return {

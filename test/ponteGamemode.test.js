@@ -297,7 +297,8 @@ test('autenticação: sig ausente, relógio, nonce repetido e corpo alterado', a
   assert.equal(semSig.status, 401);
   assert.equal(semSig.corpo.codigo, 'ASSINATURA');
 
-  for (const desvio of [61, -61]) {
+  // 65 s (não 61): se o segundo virar entre o teste e o servidor, 61 vira 60 e passa.
+  for (const desvio of [65, -65]) {
     const r = await chamar(conexao, segredo, '/pedidos', { ts: Math.floor(Date.now() / 1000) + desvio });
     assert.equal(r.status, 401);
     assert.equal(r.corpo.codigo, 'RELOGIO');
@@ -2124,6 +2125,50 @@ test('/admin esperando envio: lista o que está parado e por quê; o dono cancel
   });
 });
 
+test('motivo parecido: o embed mostra "Usar X e enviar" e o botão troca o motivo e envia', async () => {
+  const gm = require('../services/ponteSamp/discordGm');
+  const guildId = '100000000000000993';
+  await guildGm(guildId);
+  const punicao = await punicaoAceita(guildId, [{ contaId: '41', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'saaav', regra: '', sugestao: 'SAAV' }]);
+  const mensagem = gm.montarMensagemGm(await m.PontePunicao.findById(punicao._id).lean(), [], null);
+  const botoes = mensagem.components.flatMap(l => l.toJSON().components);
+  assert.ok(botoes.some(b => b.custom_id === gm.BOTAO_USAR_SUGESTAO + punicao._id && b.label === 'Usar SAAV e enviar'));
+
+  const r = await gm.usarSugestaoEEnviar({ punicaoId: punicao._id, guildId, staff: { id: DONO, nome: 'Dono' } });
+  assert.equal(r.ok, true);
+  assert.equal(r.trocados, 1);
+  const depois = await m.PontePunicao.findById(punicao._id).lean();
+  assert.equal(depois.status, 'executando');
+  assert.equal(depois.alvos[0].motivo, 'SAAV');
+  assert.ok(depois.alvos[0].regra);
+  assert.match((await gm.usarSugestaoEEnviar({ punicaoId: punicao._id, guildId, staff: { id: DONO, nome: 'Dono' } })).erro, /não está mais esperando/);
+});
+
+test('tabela de motivos salva: a punição parada pelo motivo é corrigida e vai sozinha para o jogo', async () => {
+  const motivos = require('../services/ponteSamp/motivos');
+  const { reclassificarFila } = require('../services/ponteSamp/aceite');
+  const guildId = '100000000000000994';
+  await guildGm(guildId);
+  const parada = await punicaoAceita(guildId, [{ contaId: '31', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'abuso de ferramenta', regra: '' }]);
+  const outra = await punicaoAceita(guildId, [{ contaId: '32', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'outra coisa', regra: '' }]);
+  const { tabela } = await motivos.obterTabela();
+  const lista = [...tabela.map(t => ({ nome: t.nome, sinonimos: t.sinonimos.filter(x => x !== t.nome), cmd: t.cmd, tempo: t.tempo, avisos: t.avisos, texto: t.texto })),
+    { nome: 'ABUSO DE FERRAMENTA', cmd: 'ban', tempo: 2, avisos: 1 }];
+  const salvo = await motivos.salvarTabela(lista, 'teste');
+  try {
+    const lista2 = await m.PontePunicao.find({ _id: { $in: [parada._id, outra._id] } }).sort({ criadoEm: 1 }).lean();
+    const fila = await reclassificarFila({ tabela: salvo.tabela, lista: lista2, enviarComo: { id: DONO, nome: 'Dono (motivos)' } });
+    assert.deepEqual(fila.enviadas, [String(parada._id)]);
+    const depois = await m.PontePunicao.findById(parada._id).lean();
+    assert.equal(depois.status, 'executando');
+    assert.equal(depois.alvos[0].tempo, 2, 'tempo da tabela');
+    assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: parada._id, status: 'aprovado' }), 1);
+    assert.equal((await m.PontePunicao.findById(outra._id).lean()).status, 'aceita', 'motivo ainda fora da tabela continua esperando');
+  } finally {
+    await motivos.salvarTabela([], 'teste');
+  }
+});
+
 test('/admin esperando envio: o dono corrige o motivo e envia ao jogo pelo painel', async () => {
   process.env.OWNER_DISCORD_ID = DONO;
   const guildId = '100000000000000995';
@@ -2267,4 +2312,22 @@ test('resultado repetido da gamemode (o primeiro foi gravado sem o OK chegar) fe
   // De novo: não duplica.
   await chamar(conexao, segredo, `/resultados/${pedidos[0]._id}`, { metodo: 'POST', corpo: resultado('aplicada', 'OK') });
   assert.equal((await m.PontePunicao.findById(punicao._id).lean()).resultado.length, 1);
+});
+
+test('pausa longa: PAUSADO por mais de 15 min avisa uma vez no Log Admin; a próxima resposta normal avisa que voltou', async () => {
+  const { registrarRespostaDaGamemode, conferirPausas, PAUSA_LONGA_MS, limparPausas } = require('../jobs/alertaGamemode');
+  limparPausas();
+  const conexao = { _id: 'cx-pausa', guildId: '100000000000000992', nome: 'BRP teste' };
+  const agora = Date.now();
+  registrarRespostaDaGamemode(conexao, 'PAUSADO', agora);
+  registrarRespostaDaGamemode(conexao, 'PAUSADO', agora + 60000);
+  assert.deepEqual(await conferirPausas(null, agora + 5 * 60000), { pausadas: 0, voltaram: 0 }, 'pausa curta: nada');
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS), { pausadas: 1, voltaram: 0 });
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS + 60000), { pausadas: 0, voltaram: 0 }, 'avisa uma vez');
+  registrarRespostaDaGamemode(conexao, 'OK', agora + PAUSA_LONGA_MS + 120000);
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS + 180000), { pausadas: 0, voltaram: 1 });
+  // Pausa curta que acaba: some sem aviso nenhum.
+  registrarRespostaDaGamemode(conexao, 'PAUSADO', agora);
+  registrarRespostaDaGamemode(conexao, 'OK', agora + 60000);
+  assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS * 2), { pausadas: 0, voltaram: 0 });
 });

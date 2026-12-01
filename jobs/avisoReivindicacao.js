@@ -31,7 +31,7 @@ async function sendTemporaryWarning(channel, content, ttl = WARNING_MESSAGE_TTL_
         console.error('[AvisoReivindicacao] Falha ao remover aviso:', error?.message);
       }
     });
-  }, ttl);
+  }, ttl).unref?.();
 
   return message;
 }

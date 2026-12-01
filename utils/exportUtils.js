@@ -1,4 +1,4 @@
-const { ZipArchive } = require('archiver');
+const { novoZip } = require('./zip');
 const { PassThrough } = require('stream');
 
 // Funções usadas tanto pela exportação manual (botão "Finalizar") quanto pela
@@ -41,7 +41,7 @@ function getHighestRole(member) {
 // "nivel" é a compressão do ZIP (1 a 9). Arquivos sem conteúdo são ignorados.
 function buildZipBuffer(files, { nivel = 6 } = {}) {
   return new Promise((resolve, reject) => {
-    const archive = new ZipArchive({ zlib: { level: nivel } });
+    const archive = novoZip({ zlib: { level: nivel } });
     const stream = new PassThrough();
     const chunks = [];
 

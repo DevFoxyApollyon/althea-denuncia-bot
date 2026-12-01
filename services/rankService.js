@@ -1,6 +1,6 @@
 ﻿// services/rankService.js
 const ModerationAction = require('../models/ModerationAction');
-const Config = require('../models/Config');
+const { getConfig: getCachedConfig } = require('../utils/configCache');
 
 class RankService {
   static rankCache = new Map();
@@ -17,7 +17,7 @@ class RankService {
         return cached.data;
       }
 
-      const config = await Config.findOne({ guildId: guild.id }).lean();
+      const config = await getCachedConfig(guild.id);
 
       const adminRoleId = config?.roles?.administrador || config?.administrador;
       let activeModeratorMembers = new Map();

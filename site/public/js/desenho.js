@@ -4,6 +4,7 @@ import { faixaDeAvisos, telaAvisos } from './avisos.js';
 import { telaPainelDoBot } from './bot.js';
 import { telaMotivosPonte } from './motivos.js';
 import { telaLogins, telaMetas, telaSaude } from './gestao.js';
+import { telaAoVivo } from './aoVivo.js';
 import { telaSessoes } from './sessoes.js';
 import { telaDetalhe } from './caso.js';
 import { telaChat } from './chat.js';
@@ -79,6 +80,7 @@ export function desenhar() {
               : rota.tipo === 'motivos' && papeisAtuais().staff ? telaMotivosPonte()
               : rota.tipo === 'sessoes' ? telaSessoes()
               : rota.tipo === 'saude' && papeisAtuais().responsavel ? telaSaude()
+              : rota.tipo === 'ao-vivo' && papeisAtuais().staff ? telaAoVivo()
               : rota.tipo === 'logins' && papeisAtuais().responsavel ? telaLogins()
               : rota.tipo === 'metas' && papeisAtuais().responsavel ? telaMetas()
               : rota.tipo === 'geral' && papeisAtuais().responsavel ? telaVisaoGeral()
