@@ -147,7 +147,7 @@ function blocoDeErros() {
 const NOMES_DOS_JOBS = {
   autoFinalizador: 'AutoFinalizador (denúncias de 7 dias)', nicknamePoller: 'Apelidos e contas', avisoReivindicacao: 'Aviso de reivindicação',
   alertaGamemode: 'Alerta da gamemode', incertosGm: 'Pedidos incertos da gamemode', limpezaEspelhos: 'Limpeza de tópicos espelho',
-  canaisDoAlertaBanco: 'Canais do alerta do banco', backupBanco: 'Backup do banco'
+  canaisDoAlertaBanco: 'Canais do alerta do banco', backupBanco: 'Backup do banco', registroMemoria: 'Registro de memória'
 };
 const tempoCurto = (ms) => ms === null || ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${+(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`;
 

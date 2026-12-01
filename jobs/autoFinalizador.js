@@ -1,4 +1,5 @@
 const chalk = require('chalk');
+const { memoriaLivreParaTrabalhoPesado, textoDaMemoria } = require('../utils/memoria');
 const { agendar } = require('../utils/agendador');
 const { getConfig: getCachedConfig } = require('../utils/configCache');
 const { CODIGOS_ESPERADOS, dmPausada, registrarErroDeDM } = require('../utils/dmSegura');
@@ -81,7 +82,8 @@ const EXPORT = {
     MAX_UPLOAD_BYTES:           100 * 1024 * 1024,
     TIMEZONE:                   HTML_EXPORT.TIMEZONE,
     FETCH_TIMEOUT_MS:           15000,
-    MAX_TOTAL_DOWNLOAD_BYTES:   300 * 1024 * 1024,
+    // 150 MB por denúncia (era 300): os anexos ficam na memória até o ZIP sair.
+    MAX_TOTAL_DOWNLOAD_BYTES:   150 * 1024 * 1024,
     MAX_SINGLE_DOWNLOAD_BYTES:  100 * 1024 * 1024,
     AVATAR_SIZE:                HTML_EXPORT.AVATAR_SIZE,
     GUILD_ICON_SIZE:            HTML_EXPORT.GUILD_ICON_SIZE,
@@ -996,6 +998,11 @@ async function verificarEFinalizarDenuncias(client, signal = null) {
     for (let i = 0; i < denuncias.length; i++) {
         if (signal?.aborted) {
             log.warn('Ciclo abortado por timeout global, interrompendo processamento do lote.', cicloMeta);
+            break;
+        }
+        // Memória alta: não baixa mais vídeos agora (a hospedagem mata o bot acima do limite).
+        if (!await memoriaLivreParaTrabalhoPesado()) {
+            log.warn(`Memória alta (${textoDaMemoria()}): o resto do lote fica para o próximo ciclo.`, cicloMeta);
             break;
         }
 

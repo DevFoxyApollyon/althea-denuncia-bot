@@ -4,8 +4,8 @@
   "description": "ALTHEA — Bot Discord para gestão de denúncia, moderação, automações e arquivamento de logs.",
   "main": "index.js",
   "scripts": {
-    "start": "node --expose-gc --max-old-space-size=2560 index.js",
-    "dev": "nodemon --expose-gc --max-old-space-size=2560 index.js",
+    "start": "node --expose-gc --max-old-space-size=1536 index.js",
+    "dev": "nodemon --expose-gc --max-old-space-size=1536 index.js",
     "lint": "eslint .",
     "test": "node --import ./test/helpers/silencio.js --test",
     "site:previa": "node site/previa.js",

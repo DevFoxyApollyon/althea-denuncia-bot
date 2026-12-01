@@ -133,3 +133,11 @@ test('denúncia que falha espera cada vez mais: 30 min, 2 h, 6 h', () => {
   assert.ok(emEspera(agora).includes('d1'));
   assert.ok(!emEspera(agora + 7 * 60 * 60 * 1000).includes('d1'), 'passou a espera: volta para a fila');
 });
+
+test('memória: abaixo do limite segue; acima, segura o trabalho pesado', async () => {
+  const { memoriaLivreParaTrabalhoPesado, usoDeMemoria, textoDaMemoria } = require('../utils/memoria');
+  assert.equal(await memoriaLivreParaTrabalhoPesado(100000), true);
+  assert.equal(await memoriaLivreParaTrabalhoPesado(1), false);
+  assert.ok(usoDeMemoria().rssMb > 0);
+  assert.match(textoDaMemoria(), /^RSS \d+ MB · heap \d+ MB · buffers \d+ MB$/);
+});
