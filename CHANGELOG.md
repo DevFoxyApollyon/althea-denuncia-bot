@@ -6,6 +6,10 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.2.1] - 2026-12-01
+### 🔧 Estabilidade
+- Exportação manual (botão Finalizar): anexos e partes do ZIP no disco (pasta temporária apagada no fim), não mais até 300 MB na memória. Era o último ponto que podia derrubar o bot por memória.
+
 ## [4.2.0] - 2026-11-30
 ### ✨ Novidades
 - **Ao vivo** (site, staff): cada punição que a gamemode aplica aparece na hora, como "Antho 1039 tomou banimento por SAAV · 3 dias + 1 aviso". Aviso na tela em qualquer página do site e notificação do navegador com o site em segundo plano (dá para desligar).

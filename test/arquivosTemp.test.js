@@ -1,3 +1,4 @@
+const { fecharConexoes } = require('./helpers/env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -25,6 +26,7 @@ test.after(async () => {
   servidor.closeAllConnections?.();
   await new Promise(resolve => servidor.close(resolve));
   await apagarPasta(pasta);
+  await fecharConexoes();
 });
 
 test('baixa direto para o arquivo, sem guardar na memória', async () => {
@@ -62,4 +64,29 @@ test('ZIP no disco com arquivos do disco e da memória', async () => {
 test('pasta temporária antiga (queda no meio) é apagada; a atual fica', async () => {
   assert.equal(await limparTempAntigos(Date.now()), 0, 'a pasta deste teste é nova');
   assert.ok(fs.existsSync(pasta));
+});
+
+test('exportação manual: partes do ZIP no disco, divididas pelo limite de upload', async () => {
+  const { splitFilesIntoZipParts } = require('../Handlers/exportDenuncia');
+  const crypto = require('node:crypto');
+  // Conteúdo aleatório não comprime: cada arquivo pesa ~6 KB dentro do ZIP.
+  const arquivos = [1, 2, 3].map(n => {
+    const caminho = path.join(pasta, `exp-${n}`);
+    fs.writeFileSync(caminho, crypto.randomBytes(6000));
+    return { name: `anexos/${n}.bin`, caminho };
+  });
+  const partes = await splitFilesIntoZipParts([{ name: 'denuncia.html', content: Buffer.from('<p>oi</p>') }, ...arquivos], 10000, pasta);
+  assert.ok(partes.length >= 2, 'dividiu em mais de uma parte');
+  for (const parte of partes) {
+    assert.ok(!parte.oversize);
+    assert.ok(parte.tamanho <= 10000);
+    assert.equal(fs.statSync(parte.caminho).size, parte.tamanho);
+  }
+  assert.equal(partes.reduce((t, p) => t + p.filesCount, 0), 4);
+
+  const grande = path.join(pasta, 'exp-grande');
+  fs.writeFileSync(grande, crypto.randomBytes(20000));
+  const [sozinho] = await splitFilesIntoZipParts([{ name: 'grande.bin', caminho: grande }], 10000, pasta);
+  assert.equal(sozinho.oversize, true, 'arquivo que não cabe nem sozinho');
+  assert.equal(sozinho.caminho, null);
 });

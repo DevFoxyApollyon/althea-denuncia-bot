@@ -2,7 +2,10 @@ const { AttachmentBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const { CODIGOS_ESPERADOS, dmPausada, registrarErroDeDM, motivoDaFalha } = require('../utils/dmSegura');
 const Denuncia = require('../models/Denuncia');
 const { getConfig } = require('../utils/configCache');
-const { escapeHtml, safeFileName, getHighestRole, buildZipBuffer } = require('../utils/exportUtils');
+const path = require('node:path');
+const fsp = require('node:fs/promises');
+const { escapeHtml, safeFileName, getHighestRole } = require('../utils/exportUtils');
+const { criarPastaTemp, apagarPasta, baixarParaArquivo, zipParaArquivo } = require('../utils/arquivosTemp');
 const { buscarCanal } = require('../utils/denunciaMensagens');
 const { fecharEspelhos } = require('../utils/espelhos');
 
@@ -37,29 +40,6 @@ function getGuildUploadLimitBytes(guild) {
   return Math.max(Math.min(limiteBase - 1 * 1024 * 1024, EXPORT_CONSTANTS.MAX_UPLOAD_BYTES), 1 * 1024 * 1024);
 }
 
-// O prazo cancela o download de verdade (antes só parava de esperar, e o arquivo continuava
-// baixando em segundo plano, ocupando rede e memória).
-async function fetchWithTimeout(url, timeout = EXPORT_CONSTANTS.FETCH_TIMEOUT_MS) {
-  const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), timeout);
-  try {
-    const res = await fetch(url, { signal: controle.signal });
-    // Grande demais pelo cabeçalho: nem baixa (quem chama confere o tamanho e pula).
-    const declarado = Number(res.headers.get('content-length') || 0);
-    if (!res.ok || (declarado && declarado > EXPORT_CONSTANTS.MAX_SINGLE_DOWNLOAD_BYTES)) {
-      controle.abort();
-      return { ok: res.ok, status: res.status, headers: res.headers, arrayBuffer: async () => new ArrayBuffer(0) };
-    }
-    // O corpo também precisa caber no prazo: lê aqui, ainda com o relógio valendo.
-    const corpo = await res.arrayBuffer();
-    return { ok: res.ok, status: res.status, headers: res.headers, arrayBuffer: async () => corpo };
-  } catch (erro) {
-    throw new Error(erro?.name === 'AbortError' ? 'timeout' : erro?.message || 'falha no download', { cause: erro });
-  } finally {
-    clearTimeout(relogio);
-  }
-}
-
 async function fetchAllThreadMessages(thread) {
   const all = [];
   let lastId = undefined;
@@ -87,24 +67,26 @@ async function fetchAllThreadMessages(thread) {
   return all;
 }
 
-async function splitFilesIntoZipParts(files, maxBytes) {
+// Monta as partes do ZIP no disco (pasta temporária), cada uma dentro do limite de upload.
+// files: { name, content: Buffer } ou { name, caminho }. Devolve [{ caminho, tamanho, filesCount, oversize? }].
+let numeroDaParte = 0;
+async function splitFilesIntoZipParts(files, maxBytes, pasta) {
   if (!files.length) return [];
 
-  const buffer = await buildZipBuffer(files, { nivel: 9 });
-  if (buffer.length <= maxBytes) {
-    return [{ buffer, filesCount: files.length }];
+  const caminho = path.join(pasta, `parte-${++numeroDaParte}-${Date.now()}.zip`);
+  const tamanho = await zipParaArquivo(files, caminho, { nivel: 6 });
+  if (tamanho <= maxBytes) {
+    return [{ caminho, tamanho, filesCount: files.length }];
   }
+  await fsp.rm(caminho, { force: true }).catch(() => {});
 
   if (files.length === 1) {
-    return [{ buffer, filesCount: 1, oversize: true }];
+    return [{ caminho: null, tamanho, filesCount: 1, oversize: true }];
   }
 
   const mid = Math.floor(files.length / 2);
-  const left = files.slice(0, mid);
-  const right = files.slice(mid);
-
-  const leftParts = await splitFilesIntoZipParts(left, maxBytes);
-  const rightParts = await splitFilesIntoZipParts(right, maxBytes);
+  const leftParts = await splitFilesIntoZipParts(files.slice(0, mid), maxBytes, pasta);
+  const rightParts = await splitFilesIntoZipParts(files.slice(mid), maxBytes, pasta);
   return [...leftParts, ...rightParts];
 }
 
@@ -424,6 +406,9 @@ async function handleExportButton(interaction) {
   }
 
   inProgress.set(userId, true);
+  // Anexos e ZIP ficam numa pasta temporária no disco (antes, até 300 MB na memória);
+  // ela é apagada no fim, dê certo ou não.
+  let pasta = null;
 
   try {
     if (!interaction.channel.isThread()) {
@@ -531,48 +516,41 @@ async function handleExportButton(interaction) {
     let skippedLargeCount = 0;
     let skippedByBudgetCount = 0;
     let downloadErrors = 0;
+    pasta = await criarPastaTemp();
+    let numeroDoArquivo = 0;
 
+    // Baixa direto para o disco: na memória fica só o pedaço que está chegando.
     async function downloadAndPush(item) {
-      if (downloadedBytes >= EXPORT_CONSTANTS.MAX_TOTAL_DOWNLOAD_BYTES) {
+      const restante = EXPORT_CONSTANTS.MAX_TOTAL_DOWNLOAD_BYTES - downloadedBytes;
+      if (restante <= 0) {
         skippedByBudgetCount++;
         return;
       }
 
-      let res;
+      const caminho = path.join(pasta, `arquivo-${++numeroDoArquivo}`);
+      let resultado;
       try {
-        res = await fetchWithTimeout(item.url);
+        resultado = await baixarParaArquivo(item.url, caminho, {
+          timeout: EXPORT_CONSTANTS.FETCH_TIMEOUT_MS,
+          maxBytes: Math.min(EXPORT_CONSTANTS.MAX_SINGLE_DOWNLOAD_BYTES, restante)
+        });
       } catch (e) {
         downloadErrors++;
         console.error('[DOWNLOAD_ERROR]', item.filename, e.message);
         return;
       }
 
-      if (!res?.ok) {
-        downloadErrors++;
-        console.warn('[WARN] Falha ao baixar', item.filename, 'Status:', res?.status);
+      if (!resultado.ok) {
+        if (!resultado.tooLarge) {
+          downloadErrors++;
+          console.warn('[WARN] Falha ao baixar', item.filename);
+        } else if (restante < EXPORT_CONSTANTS.MAX_SINGLE_DOWNLOAD_BYTES) skippedByBudgetCount++;
+        else skippedLargeCount++;
         return;
       }
 
-      const len = Number(res.headers.get('content-length') || 0);
-      if (len && len > EXPORT_CONSTANTS.MAX_SINGLE_DOWNLOAD_BYTES) {
-        skippedLargeCount++;
-        return;
-      }
-
-      const buf = Buffer.from(await res.arrayBuffer());
-
-      if (buf.length > EXPORT_CONSTANTS.MAX_SINGLE_DOWNLOAD_BYTES) {
-        skippedLargeCount++;
-        return;
-      }
-
-      if (downloadedBytes + buf.length > EXPORT_CONSTANTS.MAX_TOTAL_DOWNLOAD_BYTES) {
-        skippedByBudgetCount++;
-        return;
-      }
-
-      downloadedBytes += buf.length;
-      zipFiles.push({ name: item.filename, content: buf });
+      downloadedBytes += resultado.bytes;
+      zipFiles.push({ name: item.filename, caminho });
     }
 
     for (const item of attachmentsToDownload) {
@@ -583,7 +561,7 @@ async function handleExportButton(interaction) {
       await downloadAndPush(item);
     }
 
-    const zipParts = await splitFilesIntoZipParts(zipFiles, maxUploadBytes);
+    const zipParts = await splitFilesIntoZipParts(zipFiles, maxUploadBytes, pasta);
 
     const finalZipParts = [];
     let oversizeCount = 0;
@@ -597,7 +575,7 @@ async function handleExportButton(interaction) {
     }
 
     const zipAttachments = finalZipParts.map((part, idx) => {
-      return new AttachmentBuilder(part.buffer, {
+      return new AttachmentBuilder(part.caminho, {
         name: `${baseFileName}_ARQUIVADO_PARTE_${idx + 1}.zip`,
       });
     });
@@ -826,7 +804,8 @@ async function handleExportButton(interaction) {
     cooldowns.set(userId, nowMs() + 10 * 1000);
   } finally {
     inProgress.delete(userId);
+    await apagarPasta(pasta);
   }
 }
 
-module.exports = { handleExportButton }; 
+module.exports = { handleExportButton, splitFilesIntoZipParts };
