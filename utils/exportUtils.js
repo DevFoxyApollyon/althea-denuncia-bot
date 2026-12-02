@@ -1,4 +1,4 @@
-const { novoZip } = require('./zip');
+const { novoZip, opcoesDaEntrada } = require('./zip');
 const { PassThrough } = require('stream');
 
 // Funções usadas tanto pela exportação manual (botão "Finalizar") quanto pela
@@ -54,7 +54,7 @@ function buildZipBuffer(files, { nivel = 6 } = {}) {
     archive.pipe(stream);
 
     for (const file of files) {
-      if (file.content) archive.append(file.content, { name: file.name });
+      if (file.content) archive.append(file.content, opcoesDaEntrada(file.name));
     }
 
     archive.finalize();

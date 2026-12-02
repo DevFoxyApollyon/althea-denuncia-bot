@@ -19,7 +19,7 @@ Projeto criado para **uso real em produção**, com foco em **estabilidade, orga
 
 | Versão | Stack | Tecnologias |
 |--------|-------|-------------|
-| **v4.2.2** | **Node.js** (>= 20.19) | **discord.js v14**, **MongoDB**, **Mongoose**, **release** |
+| **v4.2.3** | **Node.js** (>= 20.19) | **discord.js v14**, **MongoDB**, **Mongoose**, **release** |
 
 ---
 

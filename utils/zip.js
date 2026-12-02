@@ -10,4 +10,9 @@ function novoZip(opcoes = {}) {
   throw new Error('O pacote archiver instalado não cria ZIP. Reinstale as dependências (npm install).');
 }
 
-module.exports = { novoZip };
+// Vídeo, imagem, áudio e compactados já vêm comprimidos: comprimir de novo gasta muita CPU
+// (picos de 70%) e quase não diminui. Esses entram no ZIP só guardados (store).
+const JA_COMPRIMIDOS = /\.(mp4|mkv|mov|avi|webm|m4v|3gp|flv|wmv|png|jpe?g|gif|webp|heic|avif|mp3|ogg|m4a|aac|opus|wav|flac|zip|rar|7z|gz)$/i;
+const opcoesDaEntrada = (nome) => (JA_COMPRIMIDOS.test(String(nome || '')) ? { name: nome, store: true } : { name: nome });
+
+module.exports = { novoZip, opcoesDaEntrada, JA_COMPRIMIDOS };

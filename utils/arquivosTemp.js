@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 const { finished } = require('node:stream/promises');
-const { novoZip } = require('./zip');
+const { novoZip, opcoesDaEntrada } = require('./zip');
 
 const PREFIXO = 'althea-fin-';
 
@@ -86,8 +86,8 @@ async function zipParaArquivo(itens, caminhoZip, { nivel = 6 } = {}) {
   zip.on('warning', (erro) => console.warn('[ZIP WARNING]', erro?.message || erro));
   zip.pipe(saida);
   for (const item of itens) {
-    if (item.caminho) zip.append(fs.createReadStream(item.caminho), { name: item.name });
-    else if (item.content) zip.append(item.content, { name: item.name });
+    if (item.caminho) zip.append(fs.createReadStream(item.caminho), opcoesDaEntrada(item.name));
+    else if (item.content) zip.append(item.content, opcoesDaEntrada(item.name));
   }
   await Promise.race([Promise.all([zip.finalize(), terminou]), erroDoZip]);
   return (await fsp.stat(caminhoZip)).size;

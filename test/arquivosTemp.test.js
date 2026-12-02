@@ -90,3 +90,19 @@ test('exportação manual: partes do ZIP no disco, divididas pelo limite de uplo
   assert.equal(sozinho.oversize, true, 'arquivo que não cabe nem sozinho');
   assert.equal(sozinho.caminho, null);
 });
+
+test('ZIP: vídeo e imagem entram só guardados (sem gastar CPU comprimindo); texto é comprimido', async () => {
+  const { opcoesDaEntrada } = require('../utils/zip');
+  assert.equal(opcoesDaEntrada('anexos/clip.MP4').store, true);
+  assert.equal(opcoesDaEntrada('anexos/print.png').store, true);
+  assert.equal(opcoesDaEntrada('denuncia.html').store, undefined);
+
+  // Mesmo conteúdo repetitivo: como .mp4 fica do tamanho original; como .txt, encolhe.
+  const conteudo = Buffer.alloc(50000, 65);
+  const comoVideo = path.join(pasta, 'v.zip');
+  const comoTexto = path.join(pasta, 't.zip');
+  const tamVideo = await zipParaArquivo([{ name: 'a.mp4', content: conteudo }], comoVideo);
+  const tamTexto = await zipParaArquivo([{ name: 'a.txt', content: conteudo }], comoTexto);
+  assert.ok(tamVideo > 50000, 'guardado sem compressão');
+  assert.ok(tamTexto < 5000, 'texto comprimido');
+});
