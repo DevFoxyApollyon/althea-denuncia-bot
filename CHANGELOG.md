@@ -6,6 +6,10 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.2.3] - 2026-12-01
+### ⚡ Desempenho
+- ZIP das denúncias (AutoFinalizador e exportação): vídeo, imagem e áudio entram só guardados, sem comprimir de novo. Eles já vêm comprimidos; comprimir gastava muita CPU (picos de 70%) e quase não diminuía o arquivo.
+
 ## [4.2.2] - 2026-12-01
 ### 🔧 Correções
 - Reinício pelo painel da hospedagem não aparece mais como queda: ao receber o sinal de desligar, o bot marca a saída num arquivo na hora, antes do banco. A mensagem de queda só fala em memória quando ela estava alta.
