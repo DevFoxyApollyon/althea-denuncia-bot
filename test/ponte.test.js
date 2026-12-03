@@ -287,6 +287,10 @@ test('motivo por acusado: quem fez o quê entre parênteses recebe a própria pu
   assert.deepEqual(porParte('1039+1921', '1039 saav + rush + 1921 +saav'), [['1039', 'saav + rush'], ['1921', 'saav']]);
   assert.deepEqual(porParte('1039+1921+1922', '1039 saav 1921 + 1922 rush'), [['1039', 'saav'], ['1921', 'rush'], ['1922', 'rush']]);
   assert.deepEqual(porParte('10+20', 'DM 10 + 20'), [['10', 'DM'], ['20', 'DM']]);
+  // Chaves e colchetes valem como parênteses (aceite real: antes cada conta ficava com "{").
+  assert.deepEqual(porParte('2008579+2014105+2216309', '{2216309+2008579 rpftw } {2014105 saav+cs}'),
+    [['2008579', 'rpftw'], ['2014105', 'saav+cs'], ['2216309', 'rpftw']]);
+  assert.deepEqual(porParte('10+20', '[10 dm] [20 rush]'), [['10', 'dm'], ['20', 'rush']]);
 });
 
 test('tabela de motivos é a mesma para todos os servidores e o texto do Discord vai e volta', async () => {
