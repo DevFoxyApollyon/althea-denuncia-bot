@@ -6,6 +6,10 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.2.4] - 2026-12-03
+### 🔧 Correções
+- Aceite com o motivo de cada conta entre chaves ou colchetes (`{2216309+2008579 rpftw} {2014105 saav+cs}`): cada conta leva o seu motivo. Antes as chaves não eram entendidas, o motivo saía quebrado e a punição precisava ser editada à mão.
+
 ## [4.2.3] - 2026-12-01
 ### ⚡ Desempenho
 - ZIP das denúncias (AutoFinalizador e exportação): vídeo, imagem e áudio entram só guardados, sem comprimir de novo. Eles já vêm comprimidos; comprimir gastava muita CPU (picos de 70%) e quase não diminuía o arquivo.

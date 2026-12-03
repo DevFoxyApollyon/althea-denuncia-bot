@@ -28,8 +28,9 @@ function motivosPorAcusado(texto, acusados) {
   // Sobra o motivo, sem "+", vírgulas ou "e" soltos entre os IDs.
   const limpar = (t) => t.replace(/(^|\s)e(?=\s|$)/gi, ' ').replace(/\s+/g, ' ')
     .replace(/[+,](\s*[+,])+/g, '+').replace(/^[\s+,]+|[\s+,]+$/g, '').trim();
-  // "X (ids)" e "ids(X)": o que vem colado antes do parênteses é da mesma parte.
-  const partes = String(texto || '').replace(/\)/g, '/').replace(/\(/g, ' ').split(/[/|;]/);
+  // "X (ids)" e "ids(X)": o que vem colado antes do parênteses é da mesma parte. Chaves e
+  // colchetes valem como parênteses: "{2216309+2008579 rpftw} {2014105 saav+cs}".
+  const partes = String(texto || '').replace(/[)}\]]/g, '/').replace(/[({[]/g, ' ').split(/[/|;]/);
   let pendente = '';
   for (const bruta of partes) {
     const parte = `${pendente} ${bruta}`;
@@ -64,7 +65,7 @@ function motivosPorAcusado(texto, acusados) {
   }
   // Texto corrido (sem parênteses nem /) só separa se citar todos os acusados:
   // "VDM, Rush + Saav de ambos e Slide do 1267835" vale inteiro para os dois.
-  const corrido = !/[()/|;]/.test(String(texto || ''));
+  const corrido = !/[(){}[\]/|;]/.test(String(texto || ''));
   if (corrido && !acusados.every(a => mapa.has(a.toLowerCase()))) return new Map();
   return mapa;
 }
