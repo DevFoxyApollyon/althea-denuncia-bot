@@ -9,6 +9,7 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 ## [4.2.5] - 2026-12-09
 ### 🔧 Correções
 - Aviso "gamemode sem buscar pedidos" não sai mais logo depois de o bot ligar (elas ficaram sem buscar porque o bot estava fora): espera 5 min para elas se reconectarem.
+- Dependências: mongodb-memory-server 12 (o driver 7.5 dos testes tinha falha crítica; o bot já usava o 7.9.1) e minimatch 11.0.12. `npm audit` zerado.
 - Prova do formulário maior que o limite do servidor: o bot não baixa mais o arquivo para o Discord recusar; manda o link no tópico e pede o arquivo ao denunciante.
 
 ## [4.2.4] - 2026-12-03
