@@ -52,7 +52,7 @@ async function salvarConfigDoSite(guildId, entrada, usuarioId) {
   const doc = await ConfigSite.findOneAndUpdate(
     { guildId },
     { $set: { ...config, atualizadoPor: usuarioId } },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
   ).lean();
   aplicar(doc);
   return config;

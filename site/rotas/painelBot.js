@@ -296,7 +296,7 @@ async function salvarPainel(client, acesso, entrada, usuarioId, { manterIsentos 
   for (const [chave, valor] of Object.entries(novo.channels)) ajustes[`channels.${chave}`] = valor;
   for (const [chave, valor] of Object.entries(novo.roles)) ajustes[`roles.${chave}`] = valor;
 
-  const salvo = await Config.findOneAndUpdate({ guildId: guild.id }, { $set: ajustes }, { new: true, upsert: true });
+  const salvo = await Config.findOneAndUpdate({ guildId: guild.id }, { $set: ajustes }, { returnDocument: 'after', upsert: true });
   cachePanelConfig(guild.id, salvo);
   registrarAlteracao({ guildId: guild.id, por: quem, via: 'site', antes: atual, depois: salvo }).catch(() => {});
   liberarTopicosPrivadosNoServidor(client, salvo).catch(() => {});

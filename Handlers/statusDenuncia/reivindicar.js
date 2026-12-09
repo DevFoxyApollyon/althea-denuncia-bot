@@ -96,7 +96,7 @@ async function handleClaimButton(interaction) {
           status: 'reivindicacao',
         },
       },
-      { new: true, sort: { createdAt: -1 } }
+      { returnDocument: 'after', sort: { createdAt: -1 } }
     );
 
     if (!denuncia) {

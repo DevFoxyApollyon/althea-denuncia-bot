@@ -121,7 +121,7 @@ async function entregarPedidos({ conexao, segredo, limite, agora = Date.now() })
         $set: { status: 'entregue', conexaoId: conexao._id, entregueEm: new Date(agora), leaseAte: new Date(agora + LEASE_S * 1000), emitidoEm },
         $inc: { entregas: 1 }
       },
-      { sort: { criadoEm: 1 }, new: true }
+      { sort: { criadoEm: 1 }, returnDocument: 'after' }
     ).lean();
     if (!pedido) break;
     entregues.push(selarPedido(segredo, paraProtocolo(pedido)));
@@ -144,7 +144,7 @@ async function reenviarSozinho(pedido, agora = Date.now()) {
   if (!podeReenviarSozinho(pedido)) return null;
   const resolvidoPor = { id: 'althea', nome: 'Althea (reenvio automático)', em: new Date(agora) };
   const fechado = await PontePedidoGm.findOneAndUpdate(
-    { _id: pedido._id, status: 'incerto' }, { $set: { status: 'cancelado', resolvidoPor, reenviarApos: null } }, { new: true }
+    { _id: pedido._id, status: 'incerto' }, { $set: { status: 'cancelado', resolvidoPor, reenviarApos: null } }, { returnDocument: 'after' }
   ).lean();
   if (!fechado) return null;
   const ultimo = await PontePedidoGm.findOne({ punicaoId: pedido.punicaoId, alvoId: pedido.alvoId }).sort({ rodada: -1 }).lean();
@@ -181,7 +181,7 @@ async function marcarIncertos(agora = Date.now()) {
     const pedido = await PontePedidoGm.findOneAndUpdate(
       { status: 'entregue', leaseAte: { $lt: new Date(agora) } },
       { $set: { status: 'incerto' } },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
     if (!pedido) break;
     marcados.push(pedido);
@@ -241,7 +241,7 @@ async function fecharPunicaoSePronta({ client, punicaoId, conexao, agora = Date.
     ? { status: 'aplicada', aplicadaEm: new Date(agora), aplicadaPor: { instalacaoId: null, nomePc }, executandoDesde: null }
     : { status: 'aceita', executor: '', executandoDesde: null };
   const punicao = await PontePunicao.findOneAndUpdate(
-    { _id: punicaoId, status: 'executando' }, { $set, $inc: { versao: 1 } }, { new: true }
+    { _id: punicaoId, status: 'executando' }, { $set, $inc: { versao: 1 } }, { returnDocument: 'after' }
   ).lean();
   if (!punicao) return null;
 
@@ -310,7 +310,7 @@ async function registrarResultado({ client = null, conexao, pedidoId, dados, ago
   const pedido = await require('../../utils/saudeBanco').comRepeticao(() => PontePedidoGm.findOneAndUpdate(
     { ...filtro, status: { $in: ['entregue', 'incerto'] } },
     { $set, ...(contaDevolucao ? { $inc: { devolucoes: 1 } } : {}) },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean(), { nome: `resultado do pedido ${pedidoId}` });
   // Outra resposta chegou no meio: decide pela que ficou gravada.
   if (!pedido) {
@@ -327,6 +327,8 @@ async function registrarResultado({ client = null, conexao, pedidoId, dados, ago
     require('./aoVivo').avisarAoVivo(pedido);
   }
   if (STATUS_FINAIS.includes(pedido.status)) await fecharPunicaoSePronta({ client, punicaoId: pedido.punicaoId, conexao, agora });
+  // Desbanir da troca de motivo: libera o ban que esperava por ele (com o total ou do jeito antigo).
+  if (pedido.troca && pedido.tipo === 'desbanir') await require('./trocaDeBan').liberarDepoisDoDesban(pedido).catch(() => {});
   // TIMEOUT: espera uma resposta atrasada e depois tenta de novo (uma vez; ver verificarIncertos).
   let reenvio = null;
   if (pedido.status === 'incerto' && dados.codigo === 'TIMEOUT_GAMEMODE' && podeReenviarSozinho(pedido)) {

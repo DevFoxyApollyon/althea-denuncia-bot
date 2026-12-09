@@ -42,7 +42,7 @@ async function chavesDoSite() {
     const doc = await ChavePush.findOneAndUpdate(
       { _id: 'vapid' },
       { $setOnInsert: { publica: novas.publicKey, privada: novas.privateKey } },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     ).lean();
     chaves = { publica: doc.publica, privada: doc.privada };
     return chaves;

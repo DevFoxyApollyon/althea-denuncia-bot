@@ -261,7 +261,7 @@ async function somarStrike(Strike, message, campo) {
   const filtro = { userId: message.author.id, guildId: message.guild.id };
   const limite = new Date(Date.now() - 24 * 60 * 60 * 1000);
   await Strike.updateOne(filtro, { $pull: { [campo]: { timestamp: { $lt: limite } } } });
-  const strike = await Strike.findOneAndUpdate(filtro, { $push: { [campo]: { timestamp: new Date() } } }, { upsert: true, new: true, setDefaultsOnInsert: true });
+  const strike = await Strike.findOneAndUpdate(filtro, { $push: { [campo]: { timestamp: new Date() } } }, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true });
   return { strike, strikesCount: (strike[campo] || []).length };
 }
 

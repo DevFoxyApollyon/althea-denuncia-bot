@@ -53,7 +53,7 @@ async function revogarConexao({ guildId, id, por, agora = new Date() }) {
   return PonteConexaoGm.findOneAndUpdate(
     { _id: id, guildId: String(guildId), status: 'ativa' },
     { $set: { status: 'revogada', revogadoEm: agora, revogadoPor: String(por) } },
-    { new: true, projection: { segredoCifrado: 0 } }
+    { returnDocument: 'after', projection: { segredoCifrado: 0 } }
   ).lean();
 }
 
@@ -65,7 +65,7 @@ async function renovarConexao({ guildId, id }) {
   const conexao = await PonteConexaoGm.findOneAndUpdate(
     { _id: id, guildId: String(guildId), status: 'ativa' },
     { $set: { segredoCifrado: cifrar(segredo), ultimos4: segredo.slice(-4) } },
-    { new: true, projection: { segredoCifrado: 0 } }
+    { returnDocument: 'after', projection: { segredoCifrado: 0 } }
   ).lean();
   if (!conexao) return { erro: 'Credencial ativa não encontrada neste servidor.' };
   return { segredo, conexao };

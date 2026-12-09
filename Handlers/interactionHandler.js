@@ -224,7 +224,7 @@ async function handlePanelMenu(interaction) {
       const configAtualizada = await Config.findOneAndUpdate(
         { guildId: interaction.guild.id },
         { $set: { manutencaoDenuncia, lastUpdated: new Date(), updatedBy: interaction.user.tag } },
-        { new: true, upsert: true }
+        { returnDocument: 'after', upsert: true }
       );
       cachePanelConfig(interaction.guild.id, configAtualizada);
       registrarAlteracao({ guildId: interaction.guild.id, por: interaction.user.tag, via: 'discord', antes: config, depois: configAtualizada }).catch(() => {});
@@ -244,7 +244,7 @@ async function handlePanelMenu(interaction) {
       const configAtualizada = await Config.findOneAndUpdate(
         { guildId: interaction.guild.id },
         { $set: { bloquearReivindicacaoComPendentes, lastUpdated: new Date(), updatedBy: interaction.user.tag } },
-        { new: true, upsert: true }
+        { returnDocument: 'after', upsert: true }
       );
       cachePanelConfig(interaction.guild.id, configAtualizada);
       registrarAlteracao({ guildId: interaction.guild.id, por: interaction.user.tag, via: 'discord', antes: config, depois: configAtualizada }).catch(() => {});
@@ -263,7 +263,7 @@ async function handlePanelMenu(interaction) {
       const configAtualizada = await Config.findOneAndUpdate(
         { guildId: interaction.guild.id },
         { $set: { topicosPrivados, lastUpdated: new Date(), updatedBy: interaction.user.tag } },
-        { new: true, upsert: true }
+        { returnDocument: 'after', upsert: true }
       );
       cachePanelConfig(interaction.guild.id, configAtualizada);
       registrarAlteracao({ guildId: interaction.guild.id, por: interaction.user.tag, via: 'discord', antes: config, depois: configAtualizada }).catch(() => {});
@@ -282,7 +282,7 @@ async function handlePanelMenu(interaction) {
       const configAtualizada = await Config.findOneAndUpdate(
         { guildId: interaction.guild.id },
         { $set: { alertaMotivoCritico, lastUpdated: new Date(), updatedBy: interaction.user.tag } },
-        { new: true, upsert: true }
+        { returnDocument: 'after', upsert: true }
       );
       cachePanelConfig(interaction.guild.id, configAtualizada);
       registrarAlteracao({ guildId: interaction.guild.id, por: interaction.user.tag, via: 'discord', antes: config, depois: configAtualizada }).catch(() => {});

@@ -101,7 +101,7 @@ async function updateDenunciaStatus(denunciaId, {
   if (analysisChannelId !== undefined) {
     updateFields.analysisChannelId = analysisChannelId;
   }
-  return await Denuncia.findByIdAndUpdate(denunciaId, updateFields, { new: true });
+  return await Denuncia.findByIdAndUpdate(denunciaId, updateFields, { returnDocument: 'after' });
 }
 
 async function canModifyReport(interaction, denuncia, config) {
@@ -136,7 +136,7 @@ async function handleStatusButton(interaction, status) {
         ],
       },
       { $set: { processingLock: true, processingLockEm: new Date() } },
-      { new: true, sort: { createdAt: -1 } }
+      { returnDocument: 'after', sort: { createdAt: -1 } }
     );
 
     if (!denuncia) {

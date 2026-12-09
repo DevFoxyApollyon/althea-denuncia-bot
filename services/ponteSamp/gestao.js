@@ -38,7 +38,7 @@ async function ativarGuild({ codigo, guildId, userId, agora = new Date() }) {
       $or: [{ expiraEm: null }, { expiraEm: { $gt: agora } }]
     },
     { $set: { usadoEm: agora, usadoPorGuild: String(guildId), usadoPorUser: String(userId) } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!usado) return { erro: 'Código inválido, já usado ou expirado.' };
 
@@ -54,7 +54,7 @@ async function ativarGuild({ codigo, guildId, userId, agora = new Date() }) {
         desativadoPor: null
       }
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
   return { servidor };
 }
@@ -63,7 +63,7 @@ async function desativarGuild({ guildId, por, agora = new Date() }) {
   return PonteServidor.findOneAndUpdate(
     { guildId: String(guildId) },
     { $set: { ativo: false, desativadoEm: agora, desativadoPor: String(por) } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 }
 

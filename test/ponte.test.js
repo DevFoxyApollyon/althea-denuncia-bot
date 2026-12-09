@@ -291,6 +291,11 @@ test('motivo por acusado: quem fez o quê entre parênteses recebe a própria pu
   assert.deepEqual(porParte('2008579+2014105+2216309', '{2216309+2008579 rpftw } {2014105 saav+cs}'),
     [['2008579', 'rpftw'], ['2014105', 'saav+cs'], ['2216309', 'rpftw']]);
   assert.deepEqual(porParte('10+20', '[10 dm] [20 rush]'), [['10', 'dm'], ['20', 'rush']]);
+  // Emoji colado no ID do aceite ("🔄1198817"): a conta é lida.
+  const { separarContas } = require('../services/ponteSamp/validacao');
+  assert.deepEqual(separarContas('🔄1198817'), ['1198817']);
+  assert.deepEqual(separarContas('1198817🔥 + 🔄2008579'), ['1198817', '2008579']);
+  assert.deepEqual(separarContas('1️⃣ 2216309'), ['2216309']);
 });
 
 test('tabela de motivos é a mesma para todos os servidores e o texto do Discord vai e volta', async () => {

@@ -151,7 +151,7 @@ async function registrarAceite({ client, denuncia, origem, staff, canalMensagem 
         origem === 'canal_staff'
           ? { $setOnInsert: novo, $set: { cadeiaStaffPor: novo.aceitoPor } }
           : { $setOnInsert: novo },
-        { upsert: true, new: true, includeResultMetadata: true, runValidators: true }
+        { upsert: true, returnDocument: 'after', includeResultMetadata: true, runValidators: true }
       ), { nome: `aceite da denúncia ${denuncia._id}` });
     } catch (error) {
       // Dois cliques ao mesmo tempo: o upsert do outro ganhou a corrida.
@@ -174,7 +174,7 @@ async function registrarAceite({ client, denuncia, origem, staff, canalMensagem 
           $set: { status: 'aceita', executor: '', alvos, aceitoPor: novo.aceitoPor, aceitoEm: new Date(), 'msgDiscord.motivo': novo.msgDiscord.motivo, 'msgDiscord.acusado': novo.msgDiscord.acusado },
           $inc: { versao: 1 }
         },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       ).lean();
       if (refeita) {
         log.info(`Punição ${refeita._id} refeita pelo aceite novo (denúncia ${denuncia._id}).`);
@@ -190,7 +190,7 @@ async function registrarAceite({ client, denuncia, origem, staff, canalMensagem 
         const reaberta = await PontePunicao.findOneAndUpdate(
           { _id: punicao._id, status: 'cancelada' },
           { $set: { status: 'aceita', executor: '', aceitoPor: novo.aceitoPor, aceitoEm: new Date() }, $inc: { versao: 1 } },
-          { new: true }
+          { returnDocument: 'after' }
         ).lean();
         if (reaberta) {
           log.info(`Punição ${reaberta._id} reaberta pelo aceite na Cadeia Staff (denúncia ${denuncia._id}).`);
@@ -337,7 +337,7 @@ async function reclassificarFila({ client = null, lista = null, tabela = null, e
     const atualizada = await PontePunicao.findOneAndUpdate(
       { _id: p._id, status: 'aceita', versao: p.versao },
       { $set: { alvos }, $inc: { versao: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean().catch(() => null);
     if (!atualizada) continue;
     fila[i] = atualizada;
@@ -379,7 +379,7 @@ async function refazerJogadores(client, p, tabela = null) {
   const refeita = await PontePunicao.findOneAndUpdate(
     { _id: p._id, status: 'aceita', versao: p.versao },
     { $set: { alvos }, $inc: { versao: 1 } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
   if (!refeita) return null;
   const normal = separarContas(denuncia.acusadoId).join('+');

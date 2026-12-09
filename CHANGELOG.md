@@ -6,10 +6,16 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
-## [4.2.6] - 2026-12-09
+## [4.3.0] - 2026-12-09
 ### ✨ Novidades
+- **Ban com o motivo certo quando a conta já está banida:** se a conta tem um ban do bot ainda valendo, o bot desbane (sem tirar avisos) e bane de novo com os dias que faltavam + os novos e o motivo novo, em vez de pedir para a gamemode somar (que mantinha o motivo antigo). Se o desban falhar, o ban sai como antes, somando. Bans que a staff deu direto no jogo o bot não conhece: nesses, continua somando.
+- Painel da ponte, **Bans aplicados**: botões **Corrigir no jogo** e **Corrigir todos da lista** para os bans já somados com o motivo antigo (mesma troca: desbane e bane com os dias que faltam e o motivo certo).
 - Painel da ponte, **Pedidos e credenciais** › **Bans aplicados (corrigir motivo)**: os bans das últimas 24 h (até 7 dias) com o motivo certo e o ban anterior do bot na mesma conta, com download em CSV. Serve para corrigir os bans que a gamemode somou mantendo o motivo antigo.
 - Pacote da gamemode (exemplo e documentação): com `somar`, o `Gm_Banir` precisa trocar o motivo do ban pelo novo, não só somar os dias.
+
+### 🔧 Correções
+- ID do aceite com emoji colado (`🔄1198817`): a conta é lida (antes a punição ficava sem jogador).
+- Log sem o aviso do mongoose 9 sobre a opção `new` (trocada por `returnDocument: 'after'`).
 
 ## [4.2.5] - 2026-12-09
 ### 🔧 Correções

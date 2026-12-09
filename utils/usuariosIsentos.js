@@ -49,7 +49,7 @@ async function salvarUsuariosIsentos(ids, updatedBy = 'Sistema') {
       $set: { usuariosIsentos, updatedBy },
       $setOnInsert: { key: 'global' }
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
 
   cachedUsuariosIsentos = new Set(usuariosIsentos);

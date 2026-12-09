@@ -85,6 +85,7 @@ function ultimosPorAlvo(pedidos) {
 }
 
 const ICONES = {
+  aguardando: '🔁 trocando o motivo: desbanindo para banir de novo com o total',
   aprovado: '⏳ na fila da gamemode',
   entregue: '📤 entregue, aguardando resposta',
   aplicada: '✅ aplicada',
@@ -121,6 +122,8 @@ function blocoDoAlvo(alvo, indice, pedido, servidor, esperandoEnvio, nicks, jaBa
   if (esperandoEnvio && previa.erro) linhas.push(`⚠️ ${previa.erro.replace(/^[^:]+: /, '')}`);
   if (esperandoEnvio && !alvo.regra && alvo.sugestao) linhas.push(`💡 Você quis dizer **${alvo.sugestao}**? Use o botão **Usar ${alvo.sugestao} e enviar** (ou o Editar, que já abre com ele).`);
   // Ban permanente que a gamemode recusou por já estar banida: só informa, sem a tentativa.
+  // Troca de motivo: o ban sai com os dias que faltavam + os novos, sem somar.
+  if (pedido?.troca && pedido.tipo === 'ban' && !esperandoEnvio) linhas.push('🔁 Conta já tinha ban do bot: desbanida e banida de novo com o total e o motivo novo.');
   if (jaBanido) linhas.push('🔨 Já está sendo banida');
   else if (pedido) linhas.push(`${esperandoEnvio ? 'Última tentativa: ' : ''}${estadoDoPedido(pedido)}`);
   else if (esperandoEnvio && !previa.erro) linhas.push('⏳ Ainda não enviado');
@@ -331,7 +334,7 @@ async function enviarAoJogo({ client = null, punicaoId, guildId, staff }) {
   const tomada = await PontePunicao.findOneAndUpdate(
     { _id: punicao._id, status: 'aceita', versao: punicao.versao },
     { $set: { status: 'executando', executor: 'gamemode', executandoDesde: null }, $inc: { versao: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!tomada) return { erro: 'A punição mudou ou já foi enviada. Confira o embed.' };
 
@@ -339,8 +342,9 @@ async function enviarAoJogo({ client = null, punicaoId, guildId, staff }) {
   const rodadaDe = (alvoId) => 1 + Math.max(0, ...anteriores.filter(p => String(p.alvoId) === String(alvoId)).map(p => p.rodada));
   const aprovadoPor = nomeParaGamemode(staff.nome);
   const agora = Date.now();
+  let lista = [];
   try {
-    await PontePedidoGm.insertMany(montados.map(({ pedido }, i) => ({
+    const docs = montados.map(({ pedido }, i) => ({
       ...pedido,
       punicaoId: punicao._id,
       denunciaId: punicao.denunciaId,
@@ -351,11 +355,18 @@ async function enviarAoJogo({ client = null, punicaoId, guildId, staff }) {
       confirmadoPor: [{ id: String(staff.id), nome: String(staff.nome || '').slice(0, 64), em: new Date(agora) }],
       status: 'aprovado',
       // Mesma ordem dos alvos na entrega.
-      criadoEm: new Date(agora + i)
-    })));
+      criadoEm: new Date(agora + i * 10)
+    }));
+    // Conta com ban do bot ainda valendo: desbane e bane de novo com o total e o motivo novo,
+    // em vez de pedir para somar (a gamemode somaria os dias e manteria o motivo antigo).
+    lista = await require('./trocaDeBan').prepararTrocas(docs, { limites: limitesDe(servidor), agora });
+    await PontePedidoGm.insertMany(lista);
   } catch (error) {
-    // Nada foi para a gamemode: a punição volta a esperar envio.
-    await PontePedidoGm.updateMany({ punicaoId: punicao._id, status: 'aprovado' }, { $set: { status: 'cancelado' } }).catch(() => {});
+    // Nada foi para a gamemode: a punição volta a esperar envio (o desban da troca, que fica
+    // fora da punição, também é cancelado).
+    await PontePedidoGm.updateMany({ punicaoId: punicao._id, status: { $in: ['aprovado', 'aguardando'] } }, { $set: { status: 'cancelado' } }).catch(() => {});
+    const desbans = lista.filter(d => d.troca && d.tipo === 'desbanir').map(d => d._id);
+    if (desbans.length) await PontePedidoGm.updateMany({ _id: { $in: desbans }, status: 'aprovado' }, { $set: { status: 'cancelado' } }).catch(() => {});
     await PontePunicao.updateOne({ _id: punicao._id, status: 'executando' }, { $set: { status: 'aceita', executor: '' }, $inc: { versao: 1 } }).catch(() => {});
     log.error('Falha ao criar os pedidos da gamemode', error);
     return { erro: 'Não foi possível criar os pedidos. Tente de novo.' };
@@ -376,7 +387,7 @@ async function cancelarGm({ client = null, punicaoId, guildId, staff }) {
 
   if (punicao.status === 'aceita') {
     const cancelada = await PontePunicao.findOneAndUpdate(
-      { _id: punicao._id, status: 'aceita' }, { $set: { status: 'cancelada' }, $inc: { versao: 1 } }, { new: true }
+      { _id: punicao._id, status: 'aceita' }, { $set: { status: 'cancelada' }, $inc: { versao: 1 } }, { returnDocument: 'after' }
     ).lean();
     if (!cancelada) return { erro: 'A punição mudou. Confira o embed.' };
     const voltouParaCadeia = await require('./aceite').voltarParaCadeiaStaff(client, cancelada).catch(() => false);
@@ -387,8 +398,16 @@ async function cancelarGm({ client = null, punicaoId, guildId, staff }) {
   }
 
   if (punicao.status !== 'executando' || punicao.executor !== 'gamemode') return { erro: 'Esta punição não pode mais ser cancelada por aqui.' };
-  const { modifiedCount } = await PontePedidoGm.updateMany({ punicaoId: punicao._id, status: 'aprovado' }, { $set: { status: 'cancelado' } });
-  const emAndamento = await PontePedidoGm.countDocuments({ punicaoId: punicao._id, status: { $in: ['entregue', 'incerto'] } });
+  // Troca de motivo do ban: cancela o desban junto, se a gamemode ainda não buscou. Se já
+  // buscou, o ban continua (senão o jogador ficaria desbanido sem o ban novo).
+  let cancelados = 0;
+  for (const ban of await PontePedidoGm.find({ punicaoId: punicao._id, status: 'aguardando' }, { esperaPedidoId: 1 }).lean()) {
+    const desban = await PontePedidoGm.updateOne({ _id: ban.esperaPedidoId, status: 'aprovado' }, { $set: { status: 'cancelado' } });
+    if (desban.modifiedCount) cancelados += (await PontePedidoGm.updateOne({ _id: ban._id, status: 'aguardando' }, { $set: { status: 'cancelado' } })).modifiedCount;
+  }
+  const { modifiedCount: canceladosAgora } = await PontePedidoGm.updateMany({ punicaoId: punicao._id, status: 'aprovado' }, { $set: { status: 'cancelado' } });
+  const modifiedCount = cancelados + canceladosAgora;
+  const emAndamento = await PontePedidoGm.countDocuments({ punicaoId: punicao._id, status: { $in: ['entregue', 'incerto', 'aguardando'] } });
   await fecharPunicaoSePronta({ client, punicaoId: punicao._id });
   // Tudo cancelado antes da gamemode buscar: a punição fica cancelada e a denúncia volta
   // para a Cadeia Staff. Sem mensagem da Cadeia Staff (ex.: /tempban), volta a esperar envio.
@@ -413,7 +432,7 @@ async function aceitarSemJogo({ client = null, punicaoId, guildId, staff }) {
   const fechada = await PontePunicao.findOneAndUpdate(
     { _id: punicaoId, guildId: String(guildId), status: 'aceita' },
     { $set: { status: 'aplicada', executor: '', executandoDesde: null, aplicadaEm: new Date(), aplicadaPor: { instalacaoId: null, nomePc: `${SEM_JOGO}${nome}` } }, $inc: { versao: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!fechada) return { erro: 'Esta punição não está mais esperando envio.' };
   await auditar('editar', fechada, staff, { sub: 'sem_jogo' });
@@ -430,7 +449,7 @@ async function aceitarSemJogo({ client = null, punicaoId, guildId, staff }) {
     };
   });
   const comResultado = itens.length
-    ? await PontePunicao.findOneAndUpdate({ _id: fechada._id }, { $push: { resultado: { $each: itens } } }, { new: true }).lean()
+    ? await PontePunicao.findOneAndUpdate({ _id: fechada._id }, { $push: { resultado: { $each: itens } } }, { returnDocument: 'after' }).lean()
     : fechada;
   require('./aceite').marcarAplicadaNoDiscord(client, comResultado, `➱ Aceita sem ir ao jogo (por ${nome})`).catch(() => {});
   // O mesmo aviso de punição aplicada no Relatório de punições; o embed de envio sai.
@@ -468,7 +487,7 @@ async function usarSugestaoEEnviar({ client = null, punicaoId, guildId, staff })
   });
   if (!trocados) return { erro: 'Nenhum motivo parecido para usar (a tabela pode ter mudado). Use o Editar.' };
   const salva = await PontePunicao.findOneAndUpdate(
-    { _id: punicao._id, status: 'aceita', versao: punicao.versao }, { $set: { alvos }, $inc: { versao: 1 } }, { new: true, runValidators: true }
+    { _id: punicao._id, status: 'aceita', versao: punicao.versao }, { $set: { alvos }, $inc: { versao: 1 } }, { returnDocument: 'after', runValidators: true }
   ).lean();
   if (!salva) return { erro: 'A punição mudou agora mesmo. Confira o embed e tente de novo.' };
   await auditar('editar', punicao, staff, { via: 'sugestao', trocados });
@@ -506,7 +525,7 @@ async function editarAlvoGm({ client = null, punicaoId, guildId, alvoId, versao,
   const previa = pedidoDoAlvo(editado, servidor);
 
   const salva = await PontePunicao.findOneAndUpdate(
-    { _id: punicao._id, status: 'aceita', versao }, { $set: { alvos: validado.alvos }, $inc: { versao: 1 } }, { new: true, runValidators: true }
+    { _id: punicao._id, status: 'aceita', versao }, { $set: { alvos: validado.alvos }, $inc: { versao: 1 } }, { returnDocument: 'after', runValidators: true }
   ).lean();
   if (!salva) return { erro: 'A punição mudou enquanto você editava. Abra a edição de novo.' };
   await PonteUso.create({ guildId: punicao.guildId, acao: 'editar', punicaoId: punicao._id, detalhes: { via: 'discord_gm', por: staff.id, alvoId: String(alvoId) } }).catch(() => {});

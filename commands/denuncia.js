@@ -434,7 +434,7 @@ async function handleDenunciaSubmit(interaction, platform) {
             await Usuario.findOneAndUpdate(
                 { guildId, userId },
                 { $set: updateFields },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: 'after' }
             );
         } catch (e) {
             console.warn('Não foi possível registrar/atualizar nick do denunciante:', e.message);

@@ -666,13 +666,40 @@ async function carregarBans() {
   const csv = new URLSearchParams(filtro);
   csv.set('formato', 'csv');
   $('#gm-bans-csv').href = `/admin/api/gamemode/bans?${csv}`;
-  paginar('gm-bans', $('#gm-bans tbody'), bans.map(b => linhaSimples([
-    data(b.em), b.guild || b.guildId, b.conta, b.nick,
-    `${b.dias === 0 ? 'permanente' : `${b.dias} dia(s)`}${b.avisos ? ` + ${b.avisos} aviso(s)` : ''}`,
-    b.motivo,
-    { texto: b.motivoAnterior ? `${b.motivoAnterior} (${data(b.anteriorEm)})` : '—', classe: b.motivoAnterior ? 'atencao' : '' },
-    b.aprovadoPor
-  ])));
+  // Dá para corrigir: tinha ban anterior do bot, ainda não foi corrigido e não saiu pela troca.
+  const corrigivel = (b) => b.motivoAnterior && !b.corrigidoEm && !b.troca && b.dias > 0;
+  const pendentes = bans.filter(corrigivel);
+  const todos = $('#gm-bans-corrigir-todos');
+  todos.hidden = !dono || !pendentes.length;
+  todos.textContent = `Corrigir todos da lista (${pendentes.length})`;
+  todos.onclick = () => corrigirBans(pendentes.map(b => b.id), `Corrigir ${pendentes.length} ban(s) no jogo? Cada conta é desbanida (sem tirar avisos) e banida de novo com os dias que faltam e o motivo certo.`);
+  paginar('gm-bans', $('#gm-bans tbody'), bans.map(b => {
+    const tr = linhaSimples([
+      data(b.em), b.guild || b.guildId, b.conta, b.nick,
+      `${b.dias === 0 ? 'permanente' : `${b.dias} dia(s)`}${b.avisos ? ` + ${b.avisos} aviso(s)` : ''}`,
+      b.motivo,
+      { texto: b.motivoAnterior ? `${b.motivoAnterior} (${data(b.anteriorEm)})` : '—', classe: b.motivoAnterior ? 'atencao' : '' },
+      b.aprovadoPor,
+      ''
+    ]);
+    const acao = tr.lastElementChild;
+    if (b.corrigidoEm) acao.textContent = `✅ corrigido ${data(b.corrigidoEm)}`;
+    else if (b.troca) acao.textContent = '🔁 saiu com o motivo certo';
+    else if (dono && corrigivel(b)) {
+      acao.replaceChildren(el('button', { type: 'button', classe: 'pequeno', onclick: () => corrigirBans([b.id], `Corrigir o ban de ${b.nick || b.conta} no jogo? A conta é desbanida (sem tirar avisos) e banida de novo com os dias que faltam e o motivo "${b.motivo}".`) }, 'Corrigir no jogo'));
+    }
+    return tr;
+  }));
+}
+
+async function corrigirBans(ids, pergunta) {
+  if (!ids.length || !confirm(pergunta)) return;
+  try {
+    const r = await post('/gamemode/bans/corrigir', { ids });
+    const falhas = r.resultados.filter(x => x.erro);
+    await carregarBans();
+    aviso(`${r.corrigidos} ban(s) enviado(s) para correção no jogo${falhas.length ? `; ${falhas.length} não: ${[...new Set(falhas.map(f => f.erro))].join(' / ')}` : ''}.`);
+  } catch (e) { aviso(e.message); }
 }
 
 const carregadores = {

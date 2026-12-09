@@ -88,7 +88,7 @@ async function atualizarMensagemEditada(guildId, threadId, message) {
   const atualizada = await DenunciaMensagem.findOneAndUpdate(
     { threadId, mensagemId: message.id },
     { $set: campos },
-    { new: true }
+    { returnDocument: 'after' }
   ).select('espelhos').lean();
   if (atualizada) return atualizada.espelhos || [];
 
@@ -100,7 +100,7 @@ async function atualizarMensagemEditada(guildId, threadId, message) {
       'mensagens.$.anexos': campos.anexos,
       'mensagens.$.embeds': campos.embeds,
     } },
-    { new: true }
+    { returnDocument: 'after' }
   ).select('mensagens.mensagemId mensagens.espelhos').lean();
   if (!legado) return null;
 

@@ -47,7 +47,8 @@ const ACOES_USO = ['editar', 'codigo_negado', 'regras', 'ativar', 'apagar',
 // Ponte com a gamemode (protocolo gm/v1, doc/PONTE_GAMEMODE.md).
 const TIPOS_GM = ['ban', 'cadeia', 'desbanir', 'soltar', 'consultar'];
 const STATUS_CONEXAO_GM = ['ativa', 'revogada'];
-const STATUS_PEDIDO_GM = ['aprovado', 'entregue', 'aplicada', 'simulada', 'recusada', 'erro', 'incerto', 'cancelado'];
+// aguardando: ban que espera o desbanir da troca de motivo (services/ponteSamp/trocaDeBan.js).
+const STATUS_PEDIDO_GM = ['aguardando', 'aprovado', 'entregue', 'aplicada', 'simulada', 'recusada', 'erro', 'incerto', 'cancelado'];
 const LIMITES_GM_PADRAO = Object.freeze({
   pausado: false,
   maxBanDias: 90,

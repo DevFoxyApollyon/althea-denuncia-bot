@@ -115,7 +115,7 @@ async function recusarDenuncia(interaction, punicaoId) {
   const doc = await DenunciaStaff.findOneAndUpdate(
     { _id: punicao.denunciaId, status: { $ne: 'recusada' } },
     { $set: { status: 'recusada', decididoPor: { id: interaction.user.id, nome: interaction.member?.displayName || interaction.user.username, em: new Date() } } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!doc) return false;
   const canal = doc.channelId ? await interaction.client.channels.fetch(doc.channelId).catch(() => null) : null;
