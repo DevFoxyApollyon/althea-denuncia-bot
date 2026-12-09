@@ -1495,7 +1495,8 @@ test('/admin limites da gamemode: o dono edita pelo painel, com validação', as
 });
 
 test('aviso de gamemode offline: avisa uma vez com o motivo e avisa quando volta', async () => {
-  const { conferirGamemodes, OFFLINE_MS } = require('../jobs/alertaGamemode');
+  const { conferirGamemodes, OFFLINE_MS, definirInicioDoBot } = require('../jobs/alertaGamemode');
+  definirInicioDoBot(0); // bot ligado há muito tempo
   const guildId = '100000000000000877';
   const { conexao } = await guildGm(guildId);
   await comLogAdmin(guildId);
@@ -2330,4 +2331,20 @@ test('pausa longa: PAUSADO por mais de 15 min avisa uma vez no Log Admin; a pró
   registrarRespostaDaGamemode(conexao, 'PAUSADO', agora);
   registrarRespostaDaGamemode(conexao, 'OK', agora + 60000);
   assert.deepEqual(await conferirPausas(null, agora + PAUSA_LONGA_MS * 2), { pausadas: 0, voltaram: 0 });
+});
+
+test('aviso de gamemode offline: logo depois de o bot ligar, espera as gamemodes se reconectarem', async () => {
+  const { conferirGamemodes, OFFLINE_MS, definirInicioDoBot } = require('../jobs/alertaGamemode');
+  const guildId = '100000000000000876';
+  const { conexao } = await guildGm(guildId);
+  const agora = Date.now();
+  // O bot ficou 71 min fora: a gamemode também ficou sem buscar nesse tempo.
+  await m.PonteConexaoGm.updateOne({ _id: conexao._id }, { $set: { ultimoContatoEm: new Date(agora - 71 * 60e3) } });
+  const client = { guilds: { cache: new Map() }, channels: { fetch: async () => null } };
+  definirInicioDoBot(agora - 60e3);
+  await conferirGamemodes(client, agora);
+  assert.equal((await m.PonteConexaoGm.findById(conexao._id).lean()).alertaOfflineEm, null, 'recém-ligado: sem aviso');
+  await conferirGamemodes(client, agora + OFFLINE_MS);
+  assert.ok((await m.PonteConexaoGm.findById(conexao._id).lean()).alertaOfflineEm, 'passados 5 min e ainda sem buscar: avisa');
+  definirInicioDoBot(0);
 });
