@@ -313,3 +313,18 @@ test('espelho: anexo pequeno é copiado; vídeo grande vai como link da mensagem
   assert.equal(enviados[1].files, undefined, 'grande: sem cópia');
   assert.match(enviados[1].content, /clip\.mp4.*60\.0 MB.*discord\.com\/channels\/1\/2\/3/);
 });
+
+test('anexo do formulário maior que o limite do servidor: vai o link, sem baixar o arquivo', async () => {
+  const { enviarAnexosNoTopico } = require('../commands/denuncia');
+  const enviados = [];
+  const topico = { guild: { premiumTier: 3 }, send: async (p) => { enviados.push(p); return {}; } };
+  const autor = { id: '77', toString: () => '<@77>' };
+  await enviarAnexosNoTopico(topico, [
+    { id: '1', name: 'Desktop.mp4', size: 151.8 * 1048576, url: 'https://cdn/desktop.mp4' },
+    { id: '2', name: 'print.png', size: 1048576, url: 'https://cdn/print.png' }
+  ], autor);
+  assert.equal(enviados.length, 2);
+  assert.equal(enviados[0].files, undefined, 'grande: sem reenviar o arquivo');
+  assert.match(enviados[0].content, /Desktop\.mp4.*151\.8 MB.*100 MB[\s\S]*https:\/\/cdn\/desktop\.mp4/);
+  assert.equal(enviados[1].files[0].name, 'print.png', 'pequeno: reenviado');
+});

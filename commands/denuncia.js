@@ -323,9 +323,21 @@ function lerAnexosDoModal(interaction) {
 }
 
 async function enviarAnexosNoTopico(thread, anexos, autor) {
+    const nivel = Number(thread.guild?.premiumTier) || 0;
+    const limiteMb = nivel >= 3 ? 100 : nivel === 2 ? 50 : 10;
     // Um por mensagem: se um passar do limite do servidor, os outros ainda chegam.
     for (const anexo of anexos) {
         const nome = anexo.name || `anexo-${anexo.id}`;
+        // Grande demais para o servidor: nem tenta (o bot baixava o arquivo inteiro só para o
+        // Discord recusar). Vai o link do arquivo e o pedido para o denunciante mandar direto.
+        if (anexo.size && anexo.size > limiteMb * 1048576) {
+            await thread.send({
+                content: `📎 Prova anexada por ${autor}: **${nome}** (${(anexo.size / 1048576).toFixed(1)} MB) passa do limite de ${limiteMb} MB deste servidor para o bot reenviar.\n`
+                    + `Link do arquivo (vale por pouco tempo): ${anexo.url}\n${autor}, se puder, envie o arquivo direto aqui no tópico ou um link do YouTube.`,
+                allowedMentions: { users: [autor.id] }
+            }).catch(() => {});
+            continue;
+        }
         try {
             await thread.send({
                 content: `📎 Prova anexada por ${autor}`,
@@ -336,8 +348,6 @@ async function enviarAnexosNoTopico(thread, anexos, autor) {
             // "Request entity too large": o arquivo passa do limite de envio do servidor,
             // que depende do nível de impulso (10, 50 ou 100 MB).
             const grande = error?.code === 40005 || /too large/i.test(String(error?.message || ''));
-            const nivel = Number(thread.guild?.premiumTier) || 0;
-            const limiteMb = nivel >= 3 ? 100 : nivel === 2 ? 50 : 10;
             const tamanho = anexo.size ? ` (${(anexo.size / 1048576).toFixed(1)} MB)` : '';
             console.warn(grande
                 ? `Não foi possível reenviar o anexo ${nome}${tamanho} no tópico: passa do limite de ${limiteMb} MB deste servidor (nível de impulso ${nivel}).`

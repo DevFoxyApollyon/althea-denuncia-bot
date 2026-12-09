@@ -77,6 +77,9 @@ async function conferirPausas(client, agora = Date.now()) {
 }
 
 let rodando = false;
+// Quando o processo ligou (os avisos de gamemode offline esperam 5 min a partir daqui).
+let inicioDoBot = Date.now();
+const definirInicioDoBot = (em) => { inicioDoBot = em; };
 
 const minutos = (ms) => Math.max(1, Math.round(ms / 60000));
 
@@ -129,6 +132,9 @@ async function conferirGamemodes(client, agora = Date.now()) {
       const parada = agora - new Date(c.ultimoContatoEm).getTime();
       const nomeGuild = client?.guilds?.cache?.get(c.guildId)?.name || c.guildId;
 
+      // Bot recém-ligado: as gamemodes ficaram sem buscar porque o BOT estava fora do ar.
+      // Espera elas se reconectarem antes de avisar (senão sai "sem buscar há 71 min" falso).
+      if (parada >= OFFLINE_MS && !c.alertaOfflineEm && agora - inicioDoBot < OFFLINE_MS) continue;
       if (parada >= OFFLINE_MS && !c.alertaOfflineEm) {
         const marcada = await PonteConexaoGm.updateOne({ _id: c._id, alertaOfflineEm: null }, { $set: { alertaOfflineEm: new Date(agora) } });
         if (!marcada.modifiedCount) continue;
@@ -181,4 +187,4 @@ function iniciarAlertaGamemode(client) {
 // Para os testes: começa sem pausas registradas.
 const limparPausas = () => pausas.clear();
 
-module.exports = { OFFLINE_MS, PAUSA_LONGA_MS, conferirGamemodes, conferirPausas, registrarRespostaDaGamemode, iniciarAlertaGamemode, limparPausas };
+module.exports = { definirInicioDoBot, OFFLINE_MS, PAUSA_LONGA_MS, conferirGamemodes, conferirPausas, registrarRespostaDaGamemode, iniciarAlertaGamemode, limparPausas };
