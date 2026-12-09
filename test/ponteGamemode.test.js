@@ -2348,3 +2348,41 @@ test('aviso de gamemode offline: logo depois de o bot ligar, espera as gamemodes
   assert.ok((await m.PonteConexaoGm.findById(conexao._id).lean()).alertaOfflineEm, 'passados 5 min e ainda sem buscar: avisa');
   definirInicioDoBot(0);
 });
+
+test('/admin bans aplicados: motivo certo, ban anterior do bot na conta e CSV', async () => {
+  process.env.OWNER_DISCORD_ID = DONO;
+  const guildId = '100000000000000875';
+  const pedido = (conta, motivo, horasAtras, extra = {}) => m.PontePedidoGm.create({
+    punicaoId: new mongoose.Types.ObjectId(), alvoId: new mongoose.Types.ObjectId(), rodada: 1, denunciaId: new mongoose.Types.ObjectId(), guildId,
+    tipo: 'ban', conta, tempo: 3, avisos: 1, motivo: `${motivo} [DC]`, aprovadoPor: 'Staff', teste: false, status: 'aplicada', codigo: 'OK',
+    respondidoEm: new Date(Date.now() - horasAtras * 3600e3), resultado: { nome: 'Fulano' }, ...extra
+  });
+  await pedido(77001, 'RUSH', 100);
+  await pedido(77001, 'KOS + CL', 2);
+  await pedido(77002, 'SAAV', 3);
+  await pedido(77003, 'RDM', 1, { teste: true });
+  await comAdmin(async (pedir) => {
+    const todos = (await pedir(`/gamemode/bans?guildId=${guildId}`)).corpo;
+    assert.equal(todos.total, 2, 'só as últimas 24 h e sem as de teste');
+    const somado = todos.bans.find(b => b.conta === 77001);
+    assert.equal(somado.motivo, 'KOS + CL');
+    assert.equal(somado.motivoAnterior, 'RUSH');
+    assert.equal((await pedir(`/gamemode/bans?guildId=${guildId}&soSomados=1`)).corpo.total, 1);
+    assert.equal((await pedir(`/gamemode/bans?guildId=${guildId}&horas=200`)).corpo.total, 3, 'janela maior pega o ban antigo');
+  });
+  // CSV: o pedir() do teste lê JSON; aqui busca o texto direto.
+  const { criarAdmin } = require('../site/ponte/admin');
+  const app = express();
+  app.use((req, res, next) => { req.usuario = { id: DONO, nome: 'Dono' }; req.sid = 'sid'; next(); });
+  app.use('/admin', criarAdmin({ client: null, config: { segredo: 'z'.repeat(40) }, log: null }));
+  const servidor = app.listen(0);
+  try {
+    const r = await fetch(`http://127.0.0.1:${servidor.address().port}/admin/api/gamemode/bans?guildId=${guildId}&formato=csv`);
+    const texto = await r.text();
+    assert.match(r.headers.get('content-type'), /text\/csv/);
+    assert.match(texto, /"motivo_certo"/);
+    assert.match(texto, /"77001";"Fulano";"3";"1";"KOS \+ CL";"RUSH"/);
+  } finally {
+    servidor.close();
+  }
+});

@@ -656,6 +656,25 @@ function cartaoDeIncerto(g) {
         el('button', { type: 'button', onclick: (e) => decidir(e, false) }, '🔁 Tentar novamente'))));
 }
 
+// Bans aplicados nas últimas horas, com o motivo certo e o ban anterior do bot na conta
+// (a gamemode soma os dias e pode ter deixado o motivo antigo). O CSV leva os mesmos filtros.
+async function carregarBans() {
+  const filtro = new URLSearchParams();
+  for (const [k, v] of new FormData($('#filtro-bans'))) if (v) filtro.set(k, v);
+  const { total, bans } = await api(`/gamemode/bans?${filtro}`);
+  $('#gm-bans-total').textContent = `${total} ban(s)`;
+  const csv = new URLSearchParams(filtro);
+  csv.set('formato', 'csv');
+  $('#gm-bans-csv').href = `/admin/api/gamemode/bans?${csv}`;
+  paginar('gm-bans', $('#gm-bans tbody'), bans.map(b => linhaSimples([
+    data(b.em), b.guild || b.guildId, b.conta, b.nick,
+    `${b.dias === 0 ? 'permanente' : `${b.dias} dia(s)`}${b.avisos ? ` + ${b.avisos} aviso(s)` : ''}`,
+    b.motivo,
+    { texto: b.motivoAnterior ? `${b.motivoAnterior} (${data(b.anteriorEm)})` : '—', classe: b.motivoAnterior ? 'atencao' : '' },
+    b.aprovadoPor
+  ])));
+}
+
 const carregadores = {
   async geral() {
     ligarStatusAoVivo();
@@ -720,6 +739,8 @@ const carregadores = {
     paginar('gm-uso', $('#gm-uso tbody'), uso.map(u => linhaSimples([
       data(u.em), u.guild || u.guildId, u.acao, u.ip, { texto: u.detalhes ? JSON.stringify(u.detalhes) : '', classe: 'detalhes' }
     ])));
+
+    await carregarBans();
   },
   // Aba só do dono: modo teste do bot, pausa e limites de cada servidor.
   async controle() {
@@ -830,6 +851,7 @@ async function iniciar() {
   const statusPedido = $('#filtro-pedidos select');
   for (const status of STATUS_PEDIDO) statusPedido.append(new Option(status, status));
   $('#filtro-pedidos').addEventListener('submit', (e) => { e.preventDefault(); carregar('gamemode'); });
+  $('#filtro-bans').addEventListener('submit', (e) => { e.preventDefault(); carregarBans().catch(erro => aviso(erro.message)); });
   $('#chave-trocar').addEventListener('click', async () => {
     const texto = prompt('A chave nova vale na hora e as credenciais são recifradas. Depois você precisa colar a chave no .env do seu PC antes do próximo pacote.\n\nDigite TROCAR para continuar:');
     if (texto !== 'TROCAR') return;

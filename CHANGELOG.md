@@ -6,6 +6,11 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.2.6] - 2026-12-09
+### ✨ Novidades
+- Painel da ponte, **Pedidos e credenciais** › **Bans aplicados (corrigir motivo)**: os bans das últimas 24 h (até 7 dias) com o motivo certo e o ban anterior do bot na mesma conta, com download em CSV. Serve para corrigir os bans que a gamemode somou mantendo o motivo antigo.
+- Pacote da gamemode (exemplo e documentação): com `somar`, o `Gm_Banir` precisa trocar o motivo do ban pelo novo, não só somar os dias.
+
 ## [4.2.5] - 2026-12-09
 ### 🔧 Correções
 - Aviso "gamemode sem buscar pedidos" não sai mais logo depois de o bot ligar (elas ficaram sem buscar porque o bot estava fora): espera 5 min para elas se reconectarem.
