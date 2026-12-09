@@ -226,7 +226,8 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
       // Conta de staff ou admin: a gamemode não pune; o Relatório de punições avisa.
       if (dados.codigo === 'CONTA_PROTEGIDA') require('../../services/ponteSamp/avisoOrganizacao').avisarContaProtegida(client, r.pedido, dados, conexao.nome).catch(() => {});
       // Desbanimento (/desbanir): o resultado vai para o Relatório de punições.
-      if (['desbanir', 'soltar'].includes(r.pedido.tipo) && r.pedido.status !== 'aprovado') require('../../services/ponteSamp/desbanirGm').avisarDesbanimento(client, r.pedido, dados, conexao.nome).catch(() => {});
+      // O desbanir da troca de motivo (desbane e bane de novo) não é um desbanimento de verdade: não vai para o Relatório.
+      if (['desbanir', 'soltar'].includes(r.pedido.tipo) && r.pedido.status !== 'aprovado' && !r.pedido.troca) require('../../services/ponteSamp/desbanirGm').avisarDesbanimento(client, r.pedido, dados, conexao.nome).catch(() => {});
       // No console do bot: o que a gamemode respondeu e o porquê.
       const quem = [`conta ${dados.conta || r.pedido.conta || '?'}`, dados.nome || r.pedido.nick].filter(Boolean).join(' ');
       // Quanto tempo a gamemode levou entre buscar e responder.
@@ -244,7 +245,7 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
       const repetidoDoLimite = dados.codigo === 'LIMITE_HORA' && !avisarUmaVez(`limite:${r.pedido._id}`);
       // Pausa longa (PAUSADO por mais de 15 min) vira um aviso só no Log Admin.
       require('../../jobs/alertaGamemode').registrarRespostaDaGamemode(conexao, dados.codigo);
-      if (!['aplicada', 'simulada'].includes(dados.status) && !CODIGOS_SEM_LOG.includes(dados.codigo) && !repetidoDoLimite) log?.warn?.(linha);
+      if (!['aplicada', 'simulada'].includes(dados.status) && !CODIGOS_SEM_LOG.includes(dados.codigo) && !repetidoDoLimite && !r.pedido.troca) log?.warn?.(linha);
       if (r.reenvio) {
         log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: TIMEOUT na primeira tentativa. Esperando 2 min por uma resposta atrasada; sem ela, reenvia sozinho uma vez.`);
       }

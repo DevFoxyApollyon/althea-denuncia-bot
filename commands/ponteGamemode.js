@@ -165,7 +165,7 @@ async function handleLimitesGmModal(interaction) {
   });
   if (erro) return interaction.reply(efemero(`❌ ${erro}`));
   const $set = Object.fromEntries(Object.entries(gm).map(([chave, valor]) => [`gm.${chave}`, valor]));
-  const salvo = await PonteServidor.findOneAndUpdate({ guildId: interaction.guild.id, ativo: true }, { $set }, { new: true }).lean();
+  const salvo = await PonteServidor.findOneAndUpdate({ guildId: interaction.guild.id, ativo: true }, { $set }, { returnDocument: 'after' }).lean();
   if (!salvo) return interaction.reply(efemero('❌ A ponte com o jogo não está ativa neste servidor.'));
   await auditar(interaction, 'gm_config', { sub: 'limites', ...gm });
   return interaction.reply(efemero([

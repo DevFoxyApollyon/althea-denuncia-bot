@@ -177,6 +177,26 @@
 
       <div class="cartao">
         <div class="cartao-cabecalho">
+          <h2>Bans aplicados (corrigir motivo)</h2>
+          <span class="dica" id="gm-bans-total"></span>
+        </div>
+        <p class="dica">Quando a conta já está banida, a gamemode soma os dias. Se o código dela não troca o motivo, fica o do ban antigo. Esta lista tem o motivo certo de cada ban e o ban anterior do bot na mesma conta: use para corrigir no jogo ou baixe o CSV para os devs da gamemode.</p>
+        <form id="filtro-bans">
+          <label>Período <select name="horas"><option value="24">últimas 24 h</option><option value="48">últimas 48 h</option><option value="72">últimas 72 h</option><option value="168">últimos 7 dias</option></select></label>
+          <label>Guild <input name="guildId" inputmode="numeric" placeholder="ID"></label>
+          <label class="caixa"><input type="checkbox" name="soSomados" value="1" checked> Só contas que já tinham ban do bot</label>
+          <button type="submit">Filtrar</button>
+          <a id="gm-bans-csv" class="botao" href="#" download>Baixar CSV</a>
+          <button type="button" id="gm-bans-corrigir-todos" class="primario so-dono" hidden>Corrigir todos da lista</button>
+        </form>
+        <p class="dica so-dono" hidden>Corrigir no jogo: o bot desbane a conta (sem tirar avisos) e bane de novo com os dias que ainda faltam e o motivo certo. Os dias vêm do histórico do bot; um ban que a staff deu direto no jogo não entra na conta.</p>
+        <div class="tabela-rolagem">
+          <table id="gm-bans"><thead><tr><th>Aplicado</th><th>Servidor</th><th>Conta</th><th>Nick</th><th>Punição</th><th>Motivo certo</th><th>Ban anterior do bot</th><th>Enviado por</th><th></th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+
+      <div class="cartao">
+        <div class="cartao-cabecalho">
           <h2>Registro da gamemode</h2>
         </div>
         <div class="tabela-rolagem">

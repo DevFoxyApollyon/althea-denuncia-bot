@@ -43,7 +43,7 @@ function registerMemberEvents(client, log) {
             await Usuarios.findOneAndUpdate(
                 { guildId: newMember.guild.id, userId: newMember.user.id },
                 { $set: setPayload },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: 'after' }
             );
 
             log.success(

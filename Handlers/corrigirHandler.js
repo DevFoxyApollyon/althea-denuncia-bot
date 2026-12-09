@@ -136,7 +136,7 @@ async function atualizarPunicaoDoJogo(client, denuncia) {
   const salva = await PontePunicao.findOneAndUpdate(
     { _id: punicao._id, status: 'aceita', versao: punicao.versao },
     { $set: { alvos, 'msgDiscord.motivo': String(denuncia.motivoAceite || '').slice(0, 300) }, $inc: { versao: 1 } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
   if (!salva) return false;
   await require('../services/ponteSamp/discordGm').atualizarMensagemGm(client, salva._id).catch(() => {});

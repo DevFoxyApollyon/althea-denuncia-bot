@@ -17,7 +17,7 @@ async function syncUserOnNicknameChange(oldMember, newMember) {
             await Usuario.findOneAndUpdate(
                 { guildId, userId },
                 { $set: { username, nickname, conta, updatedAt: new Date() } },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: 'after' }
             );
         }
     } catch (e) {

@@ -578,6 +578,67 @@ function criarAdmin({ client, config, log, arquivoEnv }) {
     })));
   }));
 
+  // Bans aplicados pela gamemode nas últimas horas, com o motivo certo de cada um e o ban
+  // anterior do bot na mesma conta. A gamemode soma os dias a um ban que já existe e, se o
+  // código dela não troca o motivo, fica o antigo: esta lista (ou o CSV) é o que a staff ou
+  // os devs usam para corrigir no jogo.
+  router.get('/api/gamemode/bans', rota(async (req, res) => {
+    const horas = Math.min(Math.max(Number(req.query.horas) || 24, 1), 168);
+    const desde = new Date(Date.now() - horas * 3600e3);
+    const filtro = { tipo: 'ban', status: 'aplicada', teste: { $ne: true }, respondidoEm: { $gte: desde } };
+    if (/^\d{5,25}$/.test(String(req.query.guildId || ''))) filtro.guildId = String(req.query.guildId);
+    // Os bans de correção (desbane e bane de novo) não entram: são a correção, não o problema.
+    filtro.correcao = { $ne: true };
+    const bans = await PontePedidoGm.find(filtro, { guildId: 1, conta: 1, nick: 1, tempo: 1, avisos: 1, motivo: 1, respondidoEm: 1, resultado: 1, aprovadoPor: 1, corrigidoEm: 1, troca: 1 })
+      .sort({ respondidoEm: -1 }).limit(2000).lean();
+    // Ban anterior do bot na mesma conta (até 60 dias antes): é onde a soma pode ter deixado o motivo antigo.
+    const contas = [...new Set(bans.map(b => b.conta).filter(Boolean))];
+    const anteriores = contas.length ? await PontePedidoGm.find(
+      { conta: { $in: contas }, tipo: 'ban', status: 'aplicada', teste: { $ne: true }, respondidoEm: { $gte: new Date(desde.getTime() - 60 * 864e5) } },
+      { conta: 1, motivo: 1, respondidoEm: 1 }
+    ).sort({ respondidoEm: -1 }).lean() : [];
+    const limpo = (m) => String(m || '').replace(/\s*\[DC\]\s*$/i, '').trim();
+    const lista = bans.map(b => {
+      const antes = anteriores.find(a => a.conta === b.conta && new Date(a.respondidoEm) < new Date(b.respondidoEm));
+      return {
+        id: String(b._id), corrigidoEm: b.corrigidoEm || null, troca: !!b.troca,
+        em: b.respondidoEm, guildId: b.guildId, guild: nomeGuild(b.guildId), conta: b.conta || '', nick: b.resultado?.nome || b.nick || '',
+        dias: b.tempo, avisos: b.avisos, motivo: limpo(b.motivo), aprovadoPor: b.aprovadoPor || '',
+        motivoAnterior: antes ? limpo(antes.motivo) : '', anteriorEm: antes?.respondidoEm || null
+      };
+    // Ban que já saiu pela troca (desbane e bane com o total) não precisa de correção.
+    }).filter(b => req.query.soSomados !== '1' || (b.motivoAnterior && !b.troca));
+
+    if (req.query.formato === 'csv') {
+      const campo = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const hora = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
+      const linhas = [['aplicado_em', 'servidor', 'conta', 'nick', 'dias', 'avisos', 'motivo_certo', 'ban_anterior_do_bot', 'ban_anterior_em', 'enviado_por']]
+        .concat(lista.map(b => [hora(b.em), b.guild || b.guildId, b.conta, b.nick, b.dias, b.avisos, b.motivo, b.motivoAnterior, hora(b.anteriorEm), b.aprovadoPor]));
+      res.set('Content-Type', 'text/csv; charset=utf-8');
+      res.set('Content-Disposition', `attachment; filename="bans-ultimas-${horas}h.csv"`);
+      // BOM: o Excel abre com os acentos certos.
+      return res.send('﻿' + linhas.map(l => l.map(campo).join(';')).join('\r\n'));
+    }
+    res.json({ horas, total: lista.length, bans: lista.slice(0, 500) });
+  }));
+
+  // Corrigir no jogo bans somados com o motivo antigo: desbane e bane de novo com os dias que
+  // ainda faltam e o motivo certo (services/ponteSamp/trocaDeBan.js). Um ou vários (até 300).
+  router.post('/api/gamemode/bans/corrigir', soDono, rota(async (req, res) => {
+    const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String))].filter(idValido).slice(0, 300);
+    if (!ids.length) return res.status(400).json({ erro: 'Nenhum ban escolhido.' });
+    const { corrigirBanSomado } = require('../../services/ponteSamp/trocaDeBan');
+    const staffNome = require('../../services/ponteSamp/protocoloGm').nomeParaGamemode(req.usuario.nome || 'Dono');
+    const resultados = [];
+    for (const pedidoId of ids) {
+      const r = await corrigirBanSomado({ pedidoId, staffNome }).catch(erro => ({ erro: erro.message }));
+      resultados.push({ id: pedidoId, ...r });
+    }
+    const corrigidos = resultados.filter(r => r.ok).length;
+    log?.info?.(`Correção de motivo de ban pelo painel: ${corrigidos} de ${ids.length} enviado(s) ao jogo.`);
+    res.json({ ok: true, corrigidos, resultados });
+  }));
+
   // Pessoas liberadas no painel (pelo ID do Discord). Só o dono vê e mexe.
   router.get('/api/acessos', soDono, rota(async (req, res) => {
     const lista = await acessos.listarAcessos();

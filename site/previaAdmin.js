@@ -46,6 +46,11 @@ process.env.PONTE_CHAVE_MESTRA = Buffer.alloc(32, 7).toString('base64');
   for (let i = 0; i < 25; i++) {
     await PontePedidoGm.create({ punicaoId: new mongoose.Types.ObjectId(), alvoId: new mongoose.Types.ObjectId(), rodada: 1, denunciaId: new mongoose.Types.ObjectId(), guildId: g3, tipo: 'ban', conta: 1000 + i, tempo: 3, avisos: 1, motivo: `SAAV ${i} [DC]`, aprovadoPor: 'Foxy', teste: false, status: 'aplicada', codigo: 'OK', criadoEm: new Date(Date.now() - i * 60000) });
   }
+  // Ban somado: a conta 2008579 já tinha um ban de RUSH; o novo (KOS + CL) somou os dias.
+  const pedidoBan = (conta, motivo, tempo, horasAtras, nome) => PontePedidoGm.create({ punicaoId: new mongoose.Types.ObjectId(), alvoId: new mongoose.Types.ObjectId(), rodada: 1, denunciaId: new mongoose.Types.ObjectId(), guildId: g3, tipo: 'ban', conta, tempo, avisos: 1, motivo: `${motivo} [DC]`, aprovadoPor: 'Papaleguas', teste: false, status: 'aplicada', codigo: 'OK', respondidoEm: new Date(Date.now() - horasAtras * 3600e3), resultado: { nome } });
+  await pedidoBan(2008579, 'RUSH', 3, 200, 'LEKINHOZZK');
+  await pedidoBan(2008579, 'KOS + CL', 4, 2, 'LEKINHOZZK');
+  await pedidoBan(2216309, 'RPFTW', 3, 5, 'sennazxz');
   await PonteUso.insertMany(Array.from({ length: 70 }, (_, i) => ({ guildId: g3, acao: 'gm_resultado', em: new Date(Date.now() - i * 60000), contaId: String(2000 + i), detalhes: { status: 'aplicada', codigo: 'OK' } })));
 
   const client = { guilds: { cache: new Map(guilds.map(([id, nome]) => [id, { id, name: nome }])) }, users: { cache: new Map(), fetch: async () => null } };

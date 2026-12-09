@@ -445,7 +445,7 @@ async function handleModalAceite(interaction) {
   const doc = await DenunciaStaff.findOneAndUpdate(
     { _id: id, guildId: interaction.guild.id, status: 'pendente' },
     { $set: { status: 'aceita', decididoPor: quem, acusadoAceite: acusado, motivoAceite: motivo } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!doc) return interaction.editReply('ℹ️ Este registro já foi decidido.');
 
@@ -488,7 +488,7 @@ async function handleBotaoRecusar(interaction) {
   if (!/^[0-9a-f]{24}$/.test(id)) return interaction.reply(efemero('❌ Botão inválido.'));
   // Recusar não pune: vale com qualquer motivo, até fora da tabela.
   const quem = { id: interaction.user.id, nome: interaction.member?.displayName || interaction.user.username, em: new Date() };
-  const doc = await DenunciaStaff.findOneAndUpdate({ _id: id, guildId: interaction.guild.id, status: 'pendente' }, { $set: { status: 'recusada', decididoPor: quem } }, { new: true }).lean();
+  const doc = await DenunciaStaff.findOneAndUpdate({ _id: id, guildId: interaction.guild.id, status: 'pendente' }, { $set: { status: 'recusada', decididoPor: quem } }, { returnDocument: 'after' }).lean();
   if (!doc) return interaction.reply(efemero('ℹ️ Este registro já foi decidido.'));
   await interaction.deferUpdate();
   await registrarRecusaNoLog(interaction, doc);

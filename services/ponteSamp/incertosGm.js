@@ -50,7 +50,8 @@ async function avisarIncertos(client, agora = Date.now()) {
   let avisados = 0;
   for (let i = 0; i < 20; i++) {
     const pedido = await PontePedidoGm.findOneAndUpdate(
-      { status: 'incerto', alertaIncertoEm: null, reenviarApos: null, tipo: { $ne: 'consultar' } }, { $set: { alertaIncertoEm: new Date(agora) } }, { new: true }
+      // O desbanir da troca de motivo não vai para o Log Admin: o ban que espera por ele sai do jeito antigo.
+      { status: 'incerto', alertaIncertoEm: null, reenviarApos: null, tipo: { $ne: 'consultar' }, troca: { $ne: true } }, { $set: { alertaIncertoEm: new Date(agora) } }, { returnDocument: 'after' }
     ).lean();
     if (!pedido) break;
     try {
@@ -96,6 +97,8 @@ async function verificarIncertos(client, agora = Date.now()) {
     }
   }
   const avisados = await avisarIncertos(client, agora);
+  // Troca de motivo do ban: ban esperando um desban que não respondeu sai do jeito antigo.
+  await require('./trocaDeBan').liberarEsperasVencidas(agora).catch(erro => log.warn(`Troca de motivo do ban: ${erro.message}`));
   return { marcados: marcados.length, avisados };
 }
 
@@ -136,7 +139,7 @@ async function resolverIncerto({ client = null, pedidoId, guildId, staff, aplica
   const pedido = await PontePedidoGm.findOneAndUpdate(
     { _id: pedidoId, guildId: String(guildId), status: 'incerto' },
     { $set: { status: aplicada ? 'aplicada' : 'cancelado', resolvidoPor } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!pedido) return { erro: 'Este pedido não está mais incerto (a gamemode respondeu ou alguém já resolveu).' };
 

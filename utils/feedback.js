@@ -231,7 +231,7 @@ async function registrarFeedback(client, denuncia, { nota, comentario }, config)
             feedbackStaffId: staffId,
             feedbackEm: new Date()
         } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     if (!marcada) return null;
 

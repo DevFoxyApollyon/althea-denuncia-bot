@@ -71,8 +71,26 @@ const pontePedidoGmSchema = new mongoose.Schema({
     nome: { type: String, default: '' },
     em: { type: Date, default: null }
   },
+  // Troca de motivo de um ban que já existe (services/ponteSamp/trocaDeBan.js): o bot desbane e
+  // bane de novo com o total de dias e o motivo novo, em vez de pedir para somar.
+  // troca: o desbanir dessa troca (não vai para o Relatório) ou o ban que vem depois dele.
+  troca: { type: Boolean, default: false },
+  // Ban "aguardando": o desbanir que ele espera terminar.
+  esperaPedidoId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  // Se o desbanir não der certo, o ban sai como antes: só os dias novos, somando.
+  seDesbanirFalhar: {
+    tempo: { type: Number, default: null },
+    somar: { type: Boolean, default: null }
+  },
+  // Ban de correção pelo painel (bans somados com o motivo antigo) e quando um ban foi corrigido.
+  correcao: { type: Boolean, default: false },
+  corrigidoEm: { type: Date, default: null },
   criadoEm: { type: Date, default: Date.now }
 });
+// Troca de motivo: o ban que espera um desbanir.
+pontePedidoGmSchema.index({ esperaPedidoId: 1 }, { sparse: true });
+// Histórico de bans e desbanimentos de uma conta (ban ativo do bot).
+pontePedidoGmSchema.index({ guildId: 1, conta: 1, respondidoEm: 1 });
 
 pontePedidoGmSchema.index({ punicaoId: 1, alvoId: 1, rodada: 1 }, { unique: true });
 pontePedidoGmSchema.index({ guildId: 1, status: 1, criadoEm: 1 });

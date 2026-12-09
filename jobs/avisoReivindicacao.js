@@ -135,7 +135,7 @@ async function verificarReivindicacoesSemAnalise(client) {
           claimedReminderSentAt: null,
         },
         { $set: { claimedReminderSentAt: getBrasiliaDate() } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
 
       if (!marcada) continue;
@@ -280,7 +280,7 @@ async function colocarReivindicacoesEmAnalise(client) {
       {
         $set: { autoAnalysisAt: agora },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!reservada) continue;

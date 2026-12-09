@@ -105,7 +105,7 @@ function registrarRotasDeIdentificacao(router, { client, podeEscrever }) {
     const atualizada = await Denuncia.findByIdAndUpdate(
       denuncia._id,
       { $addToSet: { acusadoUserIds: req.usuario.id }, $set: { restritoParticipacao: todosIdentificados } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     registrarTopicoRestrito(denuncia.threadId, denuncia.criadoPor, atualizada.acusadoUserIds, todosIdentificados);
 
