@@ -38,6 +38,10 @@ const pontePedidoGmSchema = new mongoose.Schema({
   reenvioAutomatico: { type: Boolean, default: false },
   // TIMEOUT na primeira tentativa: espera uma resposta atrasada até esta hora antes de reenviar.
   reenviarApos: { type: Date, default: null },
+  // Antes de reenviar, o bot consulta a conta (pedido "consultar"): banida/presa = já aplicou.
+  // consultaPedidoId: no pedido original; verificaPedidoId: na consulta, o pedido que ela confere.
+  consultaPedidoId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  verificaPedidoId: { type: mongoose.Schema.Types.ObjectId, default: null },
   // Quando a gamemode respondeu e quantos segundos levou desde a entrega.
   respondidoEm: { type: Date, default: null },
   segundosResposta: { type: Number, default: null },

@@ -489,6 +489,16 @@ app.get('/api/jogadores/:conta', (req, res) => res.json({
     { acao: 'castigo', motivo: 'Ofensa a outro jogador', minutos: 120, em: horas(200), por: 'Lucas Prado' }
   ] },
   contasDiscord: [{ id: '300', ...pessoas[300], cor: '#5bc0eb' }],
+  jogo: {
+    avisos: 3, tirados: 1, bans: 2, permanentes: 0, cadeias: 1,
+    situacao: { banido: true, preso: false, avisos: 2, em: horas(5) },
+    itens: [
+      { tipo: 'ban', tempo: 3, avisos: 1, motivo: 'RUSH + SAAV [DC]', em: horas(6) },
+      { tipo: 'desbanir', tempo: 0, avisos: 1, motivo: 'DESBANIDO PELO ALTHEA [DC]', em: horas(30) },
+      { tipo: 'cadeia', tempo: 120, avisos: 1, motivo: 'VDM [DC]', em: horas(80) },
+      { tipo: 'ban', tempo: 5, avisos: 1, motivo: 'DM [DC]', em: horas(150) }
+    ]
+  },
   recebidas: {
     total: 4, aceitas: 2, recusadas: 1, andamento: 1, finalizadas: 0, taxaDeAceitas: 0.67,
     porCategoria: [{ nome: 'Anti-RP', total: 2 }, { nome: 'RDM', total: 1 }, { nome: 'Outros', total: 1 }],

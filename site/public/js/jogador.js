@@ -45,6 +45,38 @@ function listaDeCasos(casos, vazio) {
 
 const porcento = (valor) => (valor === null ? 'sem dados' : `${Math.round(valor * 100)}%`);
 
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+// "Ban de 3 dias", "Ban permanente", "Cadeia de 120 min", "Desban (tirou 1 aviso)".
+function punicaoNoJogo(item) {
+  if (item.tipo === 'desbanir') return item.avisos ? `Desban (tirou ${plural(item.avisos, 'aviso', 'avisos')})` : 'Desban';
+  if (item.tipo === 'cadeia') return `Cadeia de ${item.tempo} min`;
+  return item.tempo === 0 ? 'Ban permanente' : `Ban de ${plural(item.tempo, 'dia', 'dias')}`;
+}
+
+// O que o bot aplicou no jogo nesta conta, com os avisos à parte de cada punição.
+function cartaoNoJogo(jogo) {
+  if (!jogo) return null;
+  const situacao = jogo.situacao;
+  return el('section', { class: 'cartao jogador-jogo' },
+    el('h2', null, 'No jogo (aplicado pelo bot)'),
+    el('p', { class: 'historico-resumo' },
+      el('strong', null, String(jogo.avisos)), jogo.avisos === 1 ? ' aviso dado' : ' avisos dados',
+      jogo.tirados ? [', ', el('strong', null, String(jogo.tirados)), jogo.tirados === 1 ? ' tirado' : ' tirados'] : null,
+      '. ', el('strong', null, String(jogo.bans)), jogo.bans === 1 ? ' ban' : ' bans',
+      jogo.permanentes ? ` (${jogo.permanentes} permanente${jogo.permanentes === 1 ? '' : 's'})` : '',
+      ' e ', el('strong', null, String(jogo.cadeias)), jogo.cadeias === 1 ? ' cadeia.' : ' cadeias.'),
+    situacao && el('p', { class: 'sub' },
+      `Última consulta no jogo (${formatarData(situacao.em)}): ${situacao.banido ? 'banida' : 'não banida'}, ${situacao.preso ? 'presa' : 'solta'}, ${plural(situacao.avisos ?? 0, 'aviso', 'avisos')}.`),
+    jogo.itens.length
+      ? el('ol', { class: 'punicoes jogo' }, jogo.itens.map(item => el('li', { class: item.tipo },
+        el('span', { class: 'jogo-linha' },
+          el('strong', null, punicaoNoJogo(item)),
+          item.tipo !== 'desbanir' && el('span', { class: `categoria-chip${item.avisos ? '' : ' outros'}` }, item.avisos ? plural(item.avisos, 'aviso', 'avisos') : 'sem aviso')),
+        el('small', null, `${item.motivo}, ${formatarData(item.em)}`))))
+      : el('p', { class: 'sub' }, 'Nenhuma punição aplicada pelo bot nesta conta.'));
+}
+
 export function telaJogador() {
   const conta = rotaAtual().id;
   const perfil = estado.jogador;
@@ -66,7 +98,7 @@ export function telaJogador() {
       el('span'), el('span'), el('span'), el('span'))));
   }
 
-  const { recebidas, feitas, punicoes, contasDiscord, chat } = perfil;
+  const { recebidas, feitas, punicoes, contasDiscord, chat, jogo } = perfil;
   const tempo = (minutos) => (minutos % 1440 === 0 ? `${minutos / 1440} dia(s)` : minutos % 60 === 0 ? `${minutos / 60} hora(s)` : `${minutos} minuto(s)`);
   const reincidente = recebidas.aceitas >= REINCIDENCIA;
 
@@ -91,6 +123,8 @@ export function telaJogador() {
         cartaoNumero({ rotulo: 'Taxa de denúncias aceitas', valor: porcento(feitas.taxaDeAceitas), nomeIcone: 'grafico', tom: 'aceita' })),
 
       el('div', { class: 'jogador-grade' },
+        cartaoNoJogo(jogo),
+
         el('section', { class: 'cartao' },
           el('h2', null, 'Punições'),
           punicoes.length

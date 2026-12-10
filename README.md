@@ -19,7 +19,7 @@ Projeto criado para **uso real em produção**, com foco em **estabilidade, orga
 
 | Versão | Stack | Tecnologias |
 |--------|-------|-------------|
-| **v4.4.0** | **Node.js** (>= 20.19) | **discord.js v14**, **MongoDB**, **Mongoose**, **release** |
+| **v4.5.0** | **Node.js** (>= 20.19) | **discord.js v14**, **MongoDB**, **Mongoose**, **release** |
 
 ---
 
@@ -206,8 +206,9 @@ devolve o resultado; o Althea nunca chama o servidor do jogo.
   cada servidor (modo teste, pausa, limites e trava por IP), credenciais, pedidos, auditoria, códigos,
   acessos e **Bloqueados** (quem está ali não usa botões, comandos nem o site do bot). Quem banir ou
   expulsar o dono do bot de um servidor é bloqueado sozinho.
-- **Include da gamemode:** a versão atual é a 1.0.2 (a 1.0.1 trouxe a consulta do `/desbanir` pelo ID; a 1.0.2
-  faz a pausa do limite por hora durar 5 minutos e voltar sozinha); o pacote
+- **Include da gamemode:** a versão atual é a 1.0.3 (a 1.0.1 trouxe a consulta do `/desbanir` pelo ID; a 1.0.2
+  faz a pausa do limite por hora durar 5 minutos e voltar sozinha; a 1.0.3 entrega o link da denúncia com
+  `Althea_LinkDoPedido` e avisa alto quando `Althea_Concluir` nunca é chamado); o pacote
   vai à parte para os devs do servidor.
 
 ---

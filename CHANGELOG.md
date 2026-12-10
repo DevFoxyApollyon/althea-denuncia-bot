@@ -6,6 +6,16 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.5.0] - 2026-12-10
+### ✨ Novidades
+- **Consulta antes de reenviar:** quando a gamemode não responde um ban ou cadeia (TIMEOUT ou prazo vencido), o bot espera 2 min por uma resposta atrasada e depois **pergunta à gamemode como a conta está** (pedido `consultar`, o mesmo do `/desbanir` pelo ID). Conta banida (ou presa, na cadeia) = a gamemode aplicou e só não respondeu: fica como aplicada, sem punir de novo. Conta sem a punição = reenvia uma vez. Consulta recusada, com erro ou sem resposta em 5 min = não reenvia; vai para o aviso de pedido incerto, com os botões. Pedido só com nick (sem ID) continua reenviando como antes.
+- **Link da denúncia para a gamemode (informativo):** cada pedido que veio de denúncia leva `link` (o link dela no Discord) e `seloLink`, um selo próprio, fora do selo do pedido. A include 1.0.2 ignora os dois; a 1.0.3 entrega o link por `Althea_LinkDoPedido`. O link **não entra no motivo do ban**.
+- **Perfil do jogador no site:** novo cartão **No jogo (aplicado pelo bot)** com os avisos separados das punições: avisos dados, avisos tirados pelo `/desbanir`, bans (e permanentes), cadeias, a última consulta da conta no jogo e a lista de cada punição com o seu número de avisos. Ban permanente não conta aviso.
+- **Include da gamemode 1.0.3** (`althea_gamemode_v1.0.3.zip`, fora do git): `Althea_LinkDoPedido(dest)`, conferência do selo do link e um `ALERTA` no log no terceiro TIMEOUT seguido, com o que conferir quando `Althea_Concluir` nunca é chamado. O exemplo grava o link na `althea_pedidos`. Ainda não compilada: compilar e testar no servidor de teste antes.
+
+### 🔧 Correções
+- Diagnóstico do TIMEOUT só fala em "limite de 60 s" para a include 1.0.0 (a 1.0.1 em diante espera 180 s).
+
 ## [4.4.0] - 2026-12-10
 ### ✨ Novidades
 - **Cadastrar motivo direto no Relatório de punições:** punição parada por motivo fora da tabela ganha o botão **📝 Cadastrar motivo**. O formulário já vem com o motivo escrito no aceite (nome, sinônimos, tipo, tempo e avisos). Ao salvar, o motivo entra na tabela de todos os servidores e o que ficou completo vai sozinho para o jogo em nome de quem cadastrou, igual ao `/ponte motivos`. Motivo que já existe não é trocado por aqui.

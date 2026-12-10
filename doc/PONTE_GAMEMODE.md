@@ -102,7 +102,9 @@ Resposta 200:
       "aprovadoPor": "joao.staff",
       "emitidoEm": 1800000006,
       "teste": false,
-      "selo": "fc90…"
+      "selo": "fc90…",
+      "link": "https://discord.com/channels/595732094899060736/1100000000000000000/1200000000000000000",
+      "seloLink": "a1b2…"
     }
   ]
 }
@@ -152,6 +154,14 @@ O motivo é **convertido para ASCII no bot**: tira acentos e troca qualquer outr
 ```
 selo = hex(HMAC-SHA256(segredo, "pedido\n" + [id, tipo, conta, nick, tempo, avisos, somar?1:0, motivo, aprovadoPor, emitidoEm, teste?1:0].join("|")))
 ```
+
+**Link da denúncia (informativo, desde o Althea 4.5.0 / include 1.0.3).** O pedido pode trazer `link` (o link da denúncia no Discord, `https://discord.com/channels/<servidor>/<canal>[/<mensagem>]`) e `seloLink`:
+
+```
+seloLink = hex(HMAC-SHA256(segredo, "link\n" + id + "|" + link))
+```
+
+Os dois ficam **fora do selo do pedido**: a include 1.0.2 ignora os campos e continua funcionando. A 1.0.3 confere o `seloLink` (selo errado = o link é ignorado, o pedido segue) e entrega o link à gamemode por `Althea_LinkDoPedido(dest[])`, válido dentro de `Althea_Aplicar`. O link **não entra no motivo do ban**: é para a gamemode guardar junto com a punição ou mostrar num comando. Pedido sem denúncia (consulta, `/desbanir` pelo ID) não tem link.
 
 Nenhum campo pode conter `|`, porque a validação do bot e a da gamemode impedem. **Selo inválido faz a gamemode pausar a integração inteira.** Isso só acontece se alguém adulterou o pedido ou se há um bug grave, então o Althea avisa o dono por DM e no canal de alertas.
 

@@ -29,6 +29,15 @@ function canonicoPedido(p) {
 
 const selarPedido = (segredo, p) => ({ ...p, selo: hmac(segredo, canonicoPedido(p)) });
 
+// Link da denúncia (informativo, include 1.0.3): campo à parte, com selo próprio, para não
+// mudar o selo do pedido (a include 1.0.2 ignora os dois). Só link do Discord.
+const RE_LINK_DENUNCIA = /^https:\/\/discord\.com\/channels\/\d{1,20}\/\d{1,20}(?:\/\d{1,20})?$/;
+const canonicoLink = (id, link) => `link\n${id}|${link}`;
+function selarLink(segredo, pedido, link) {
+  if (!RE_LINK_DENUNCIA.test(String(link || ''))) return pedido;
+  return { ...pedido, link, seloLink: hmac(segredo, canonicoLink(pedido.id, link)) };
+}
+
 // Motivo que a gamemode aceita: ASCII de um conjunto fechado, até 60 letras, sem "/" no começo.
 function motivoParaGamemode(texto) {
   const limpo = String(texto || '')
@@ -48,5 +57,5 @@ function nomeParaGamemode(texto) {
 
 module.exports = {
   sha256, hmac, canonicoRequisicao, assinarRequisicao, assinaturaConfere,
-  canonicoPedido, selarPedido, motivoParaGamemode, nomeParaGamemode
+  canonicoPedido, selarPedido, canonicoLink, selarLink, RE_LINK_DENUNCIA, motivoParaGamemode, nomeParaGamemode
 };

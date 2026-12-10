@@ -1428,6 +1428,10 @@ button.servidor-cartao > .icone { width: 18px; height: 18px; color: var(--texto-
 
 .punicoes.chat li { display: grid; gap: 2px; padding: 8px 10px; border-left: 3px solid var(--analise); }
 .punicoes.chat li.banimento { border-left-color: var(--recusada); }
+.punicoes.jogo li { display: grid; gap: 2px; padding: 8px 10px; border-left: 3px solid var(--recusada); }
+.punicoes.jogo li.cadeia { border-left-color: var(--analise); }
+.punicoes.jogo li.desbanir { border-left-color: var(--aceita); }
+.jogo-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 @media (max-width: 860px) {
   .linha.identificar {

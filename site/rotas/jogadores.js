@@ -5,6 +5,7 @@ const express = require('express');
 const Denuncia = require('../../models/Denuncia');
 const Usuario = require('../../models/Usuario');
 const ChatModeracao = require('../../models/ChatModeracao');
+const PontePedidoGm = require('../../models/PontePedidoGm');
 const { categoriaDoMotivo } = require('../categorias');
 const { acessoAoServidor } = require('../acesso');
 const push = require('../push');
@@ -53,6 +54,32 @@ function resumir(casos, guildId) {
   };
 }
 
+// O que o bot aplicou no jogo nesta conta (pela gamemode): avisos separados das punições.
+// avisos: dados pelo bot; tirados: os que o /desbanir tirou; situacao: a última consulta da conta.
+async function noJogo(guildId, conta) {
+  const numero = Number(conta);
+  if (!/^\d{1,9}$/.test(String(conta)) || !numero) return null;
+  const [aplicados, consulta] = await Promise.all([
+    PontePedidoGm.find({ guildId, conta: numero, status: 'aplicada', tipo: { $in: ['ban', 'cadeia', 'desbanir'] } })
+      .sort({ respondidoEm: -1 }).limit(100).select('tipo tempo avisos motivo respondidoEm criadoEm').lean().catch(() => []),
+    PontePedidoGm.findOne({ guildId, conta: numero, tipo: 'consultar', status: 'aplicada', 'resultado.banido': { $ne: null } })
+      .sort({ respondidoEm: -1 }).select('resultado respondidoEm').lean().catch(() => null)
+  ]);
+  const punicoes = aplicados.filter(p => p.tipo !== 'desbanir');
+  return {
+    avisos: punicoes.reduce((t, p) => t + (p.tipo === 'ban' && p.tempo === 0 ? 0 : p.avisos || 0), 0),
+    tirados: aplicados.filter(p => p.tipo === 'desbanir').reduce((t, p) => t + (p.avisos || 0), 0),
+    bans: punicoes.filter(p => p.tipo === 'ban').length,
+    permanentes: punicoes.filter(p => p.tipo === 'ban' && p.tempo === 0).length,
+    cadeias: punicoes.filter(p => p.tipo === 'cadeia').length,
+    situacao: consulta ? { banido: consulta.resultado.banido, preso: consulta.resultado.preso, avisos: consulta.resultado.avisos, em: consulta.respondidoEm } : null,
+    itens: aplicados.slice(0, 30).map(p => ({
+      tipo: p.tipo, tempo: p.tempo, avisos: p.tipo === 'ban' && p.tempo === 0 ? 0 : p.avisos || 0,
+      motivo: p.motivo, em: p.respondidoEm || p.criadoEm
+    }))
+  };
+}
+
 function registrarRotasDeJogadores(router, { client }) {
   router.get('/jogadores/:conta', assincrono(async (req, res) => {
     const acesso = await acessoAoServidor(client, req.usuario.id, String(req.query.guildId || ''));
@@ -63,13 +90,14 @@ function registrarRotasDeJogadores(router, { client }) {
 
     const guildId = acesso.guild.id;
     const id = escaparRegex(conta);
-    const [recebidas, feitas, contas] = await Promise.all([
+    const [recebidas, feitas, contas, jogo] = await Promise.all([
       // "1039" também casa com "1039+2471".
       Denuncia.find({ guildId, acusado: new RegExp(`(^|\\+)\\s*${id}\\s*(\\+|$)`, 'i') })
         .sort({ dataCriacao: -1 }).limit(200).select(CAMPOS).lean(),
       Denuncia.find({ guildId, denunciante: new RegExp(`^\\s*${id}\\s*$`, 'i') })
         .sort({ dataCriacao: -1 }).limit(200).select(CAMPOS).lean(),
-      Usuario.find({ guildId, conta }).sort({ updatedAt: -1 }).limit(5).select('userId').lean().catch(() => [])
+      Usuario.find({ guildId, conta }).sort({ updatedAt: -1 }).limit(5).select('userId').lean().catch(() => []),
+      noJogo(guildId, conta)
     ]);
 
     // Castigos e banimentos que as contas deste jogador levaram no chat do site (últimos 90 dias).
@@ -88,6 +116,7 @@ function registrarRotasDeJogadores(router, { client }) {
         banimentos: noChat.filter(item => item.acao === 'banimento').length,
         itens: noChat.map(item => ({ acao: item.acao, motivo: item.motivo, minutos: item.minutos, em: item.em, por: pessoas[item.staffId]?.nome || 'Staff' }))
       },
+      jogo,
       recebidas: resumir(recebidas, guildId),
       feitas: resumir(feitas, guildId),
       punicoes: recebidas.filter(caso => resultadoDoCaso(caso) === 'aceita').slice(0, 30).map(caso => ({
@@ -156,4 +185,4 @@ function registrarRotasDeJogadores(router, { client }) {
   }));
 }
 
-module.exports = { registrarRotasDeJogadores, resultadoDoCaso, resumir };
+module.exports = { registrarRotasDeJogadores, resultadoDoCaso, resumir, noJogo };

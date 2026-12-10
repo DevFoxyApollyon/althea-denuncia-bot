@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const PontePedidoGm = require('../../models/PontePedidoGm');
 const PontePunicao = require('../../models/PontePunicao');
 const PonteConexaoGm = require('../../models/PonteConexaoGm');
-const { selarPedido } = require('./protocoloGm');
+const { selarPedido, selarLink } = require('./protocoloGm');
 const { marcarAplicadaNoDiscord } = require('./aceite');
 const { avisarAplicadas } = require('./avisoOrganizacao');
 
@@ -124,16 +124,23 @@ async function entregarPedidos({ conexao, segredo, limite, agora = Date.now() })
       { sort: { criadoEm: 1 }, returnDocument: 'after' }
     ).lean();
     if (!pedido) break;
-    entregues.push(selarPedido(segredo, paraProtocolo(pedido)));
+    entregues.push({ pedido, selado: selarPedido(segredo, paraProtocolo(pedido)) });
   }
-  return entregues;
+  // Link da denúncia (informativo): o da punição; pedido avulso (consulta, /desbanir pelo ID) não tem.
+  const punicoes = entregues.length
+    ? await PontePunicao.find({ _id: { $in: entregues.map(e => e.pedido.punicaoId) } }, { 'msgDiscord.link': 1 }).lean().catch(() => [])
+    : [];
+  const links = new Map(punicoes.map(p => [String(p._id), p.msgDiscord?.link || '']));
+  return entregues.map(({ pedido, selado }) => selarLink(segredo, selado, links.get(String(pedido.punicaoId))));
 }
 
 // Entregue sem resposta depois do lease: vira incerto (conferência humana, nunca volta sozinho).
 // A gamemode não respondeu (TIMEOUT ou prazo vencido): manda de novo, uma vez só,
 // para ban e cadeia. No TIMEOUT espera antes 2 minutos por uma resposta atrasada
 // (a gamemode às vezes aplica depois dos 60 s da include 1.0.0); se ela chegar, não
-// reenvia. O pedido antigo vira "cancelado" e o novo é a rodada seguinte, com o
+// reenvia. Com o ID da conta, antes de reenviar o bot consulta a conta (incertosGm):
+// banida/presa = a gamemode aplicou e não respondeu, fica como aplicada.
+// O pedido antigo vira "cancelado" e o novo é a rodada seguinte, com o
 // mesmo "somar" (um segundo ban soma os dias ao ban que a conta já tem). Se a
 // segunda também não responder, vira incerto e espera alguém conferir no jogo.
 const TIPOS_COM_REENVIO = ['ban', 'cadeia'];
@@ -342,6 +349,10 @@ async function registrarResultado({ client = null, conexao, pedidoId, dados, ago
   if (STATUS_FINAIS.includes(pedido.status)) await fecharPunicaoSePronta({ client, punicaoId: pedido.punicaoId, conexao, agora });
   // Desbanir da troca de motivo: libera o ban que esperava por ele (com o total ou do jeito antigo).
   if (pedido.troca && pedido.tipo === 'desbanir') await require('./trocaDeBan').liberarDepoisDoDesban(pedido).catch(() => {});
+  // Consulta que confere um pedido sem resposta: decide se reenvia (ver incertosGm).
+  if (pedido.tipo === 'consultar' && pedido.verificaPedidoId) {
+    await require('./incertosGm').decidirDepoisDaConsulta({ client, consulta: pedido, agora }).catch(() => null);
+  }
   // TIMEOUT: espera uma resposta atrasada e depois tenta de novo (uma vez; ver verificarIncertos).
   // Com TIMEOUTs seguidos na mesma gamemode, não reenvia: fica incerto para a staff conferir.
   let reenvio = null;
@@ -402,6 +413,7 @@ module.exports = {
   entregarPedidos,
   marcarIncertos,
   reenviarSozinho,
+  podeReenviarSozinho,
   gamemodeSemResponder,
   TIMEOUTS_SEGUIDOS_PARA_SEGURAR,
   ESPERA_REENVIO_MS,

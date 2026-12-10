@@ -8,9 +8,11 @@ const PontePunicao = require('../../models/PontePunicao');
 const PonteConexaoGm = require('../../models/PonteConexaoGm');
 const PonteServidor = require('../../models/PonteServidor');
 const PonteUso = require('../../models/PonteUso');
-const { marcarIncertos, reenviarSozinho, gamemodeSemResponder, registrarAplicada, fecharPunicaoSePronta } = require('./pedidosGm');
+const mongoose = require('mongoose');
+const { marcarIncertos, reenviarSozinho, podeReenviarSozinho, gamemodeSemResponder, registrarAplicada, fecharPunicaoSePronta } = require('./pedidosGm');
 const { atualizarMensagemGm, canalDoRelatorio, descreverPunicao } = require('./discordGm');
-const { nomeParaGamemode } = require('./protocoloGm');
+const { nomeParaGamemode, motivoParaGamemode } = require('./protocoloGm');
+const { motivoComSufixo } = require('./validacao');
 const { LIMITES_GM_PADRAO } = require('./constantes');
 const { ponteLigada } = require('./gestao');
 const { getConfig } = require('../../utils/configCache');
@@ -21,6 +23,9 @@ const log = new Logger({ tag: 'PonteGamemode' });
 const BOTAO_INCERTO_OK = 'ponte_gm_incerto_ok:';
 const BOTAO_INCERTO_REENVIAR = 'ponte_gm_incerto_reenviar:';
 const VERIFICAR_MS = 30 * 1000;
+// Consulta da conta antes de reenviar: quanto tempo espera a gamemode responder a consulta.
+const ESPERA_CONSULTA_MS = 5 * 60 * 1000;
+const ALTHEA_CONSULTA = { id: 'althea', nome: 'Althea (consulta da conta)' };
 
 
 function mensagemDoIncerto(pedido, punicao, resolvido = null) {
@@ -82,6 +87,66 @@ async function avisarIncertos(client, agora = Date.now()) {
   return avisados;
 }
 
+// Pedido "consultar" que confere um pedido sem resposta (não é de nenhuma punição: ids próprios).
+async function criarConsultaDoPedido(pedido, agora = Date.now()) {
+  const consulta = await PontePedidoGm.create({
+    punicaoId: new mongoose.Types.ObjectId(),
+    alvoId: new mongoose.Types.ObjectId(),
+    rodada: 1,
+    guildId: pedido.guildId,
+    tipo: 'consultar',
+    conta: pedido.conta,
+    nick: pedido.nick || '',
+    tempo: 0,
+    avisos: 0,
+    somar: false,
+    motivo: motivoParaGamemode(motivoComSufixo('CONSULTA')),
+    aprovadoPor: 'Althea',
+    teste: false,
+    status: 'aprovado',
+    verificaPedidoId: pedido._id,
+    criadoEm: new Date(agora)
+  });
+  const marcado = await PontePedidoGm.updateOne(
+    { _id: pedido._id, status: 'incerto', consultaPedidoId: null },
+    { $set: { consultaPedidoId: consulta._id, reenviarApos: new Date(agora + ESPERA_CONSULTA_MS) } }
+  );
+  if (!marcado.modifiedCount) {
+    await PontePedidoGm.deleteOne({ _id: consulta._id });
+    return null;
+  }
+  return consulta;
+}
+
+// A consulta voltou: conta banida (ou presa, para cadeia) = a gamemode aplicou e não
+// respondeu, então fica como aplicada, sem reenviar. Não banida = reenvia uma vez.
+// Consulta recusada, com erro ou sem resposta = não reenvia; vai para o aviso de incerto.
+// Devolve { decisao: 'aplicada' | 'reenviado' | 'conferir' } ou null (nada a decidir).
+async function decidirDepoisDaConsulta({ client = null, consulta, agora = Date.now() }) {
+  if (!consulta?.verificaPedidoId || consulta.status === 'aprovado') return null;
+  const original = await PontePedidoGm.findOne({ _id: consulta.verificaPedidoId, status: 'incerto', consultaPedidoId: consulta._id }).lean();
+  if (!original) return null;
+  const r = consulta.resultado || {};
+  const respondeu = ['aplicada', 'simulada'].includes(consulta.status) && typeof r.banido === 'boolean';
+  if (!respondeu) {
+    await PontePedidoGm.updateOne({ _id: original._id, status: 'incerto' }, { $set: { reenviarApos: null } });
+    log.warn(`Pedido ${original._id}: a consulta da conta ${original.conta} não deu resposta (${consulta.codigo || consulta.status}). Não reenvia: confira no jogo e use os botões do aviso de pedido incerto.`);
+    return { decisao: 'conferir' };
+  }
+  const pegou = original.tipo === 'cadeia' ? r.preso === true : r.banido === true;
+  if (pegou) {
+    const feito = await resolverIncerto({ client, pedidoId: original._id, guildId: original.guildId, staff: ALTHEA_CONSULTA, aplicada: true, agora });
+    if (feito.erro) return null;
+    log.warn(`Pedido ${original._id}: a consulta mostra a conta ${original.conta} ${original.tipo === 'cadeia' ? 'presa' : 'banida'} (${r.avisos ?? '?'} aviso(s)). Registrado como aplicado, sem reenviar.`);
+    return { decisao: 'aplicada' };
+  }
+  const novo = await reenviarSozinho(original, agora).catch(() => null);
+  if (!novo) return null;
+  log.warn(`Pedido ${original._id}: a consulta mostra a conta ${original.conta} sem ${original.tipo === 'cadeia' ? 'cadeia' : 'ban'}. Reenviado (pedido novo ${novo._id}).`);
+  atualizarMensagemGm(client, original.punicaoId).catch(() => {});
+  return { decisao: 'reenviado', novo };
+}
+
 // Um ciclo do job: lease vencido vira incerto e todo incerto novo é avisado.
 async function verificarIncertos(client, agora = Date.now()) {
   if (!ponteLigada()) return { marcados: 0, avisados: 0 };
@@ -95,6 +160,22 @@ async function verificarIncertos(client, agora = Date.now()) {
       await PontePedidoGm.updateOne({ _id: pedido._id, status: 'incerto' }, { $set: { reenviarApos: null } });
       log.warn(`Pedido ${pedido._id}: reenvio automático segurado (a gamemode está só devolvendo TIMEOUT). Confira no jogo e use os botões do aviso de pedido incerto.`);
       continue;
+    }
+    // Antes de reenviar, pergunta à gamemode como a conta está: se a punição já pegou (a
+    // gamemode aplicou e só não respondeu), não pune de novo. Sem a consulta, não reenvia.
+    if (podeReenviarSozinho(pedido) && pedido.conta > 0) {
+      if (!pedido.consultaPedidoId) {
+        const consulta = await criarConsultaDoPedido(pedido, agora).catch(() => null);
+        if (consulta) {
+          log.warn(`Pedido ${pedido._id} sem resposta da gamemode: consultando a conta ${pedido.conta} antes de reenviar (consulta ${consulta._id}).`);
+          continue;
+        }
+      } else {
+        await PontePedidoGm.updateOne({ _id: pedido.consultaPedidoId, status: 'aprovado' }, { $set: { status: 'cancelado' } }).catch(() => {});
+        await PontePedidoGm.updateOne({ _id: pedido._id, status: 'incerto' }, { $set: { reenviarApos: null } });
+        log.warn(`Pedido ${pedido._id}: a consulta da conta ${pedido.conta} não voltou da gamemode. Não reenvia: confira no jogo e use os botões do aviso de pedido incerto.`);
+        continue;
+      }
     }
     const novo = await reenviarSozinho(pedido, agora).catch(() => null);
     if (novo) {
@@ -224,6 +305,8 @@ module.exports = {
   mensagemDoIncerto,
   avisarIncertos,
   verificarIncertos,
+  decidirDepoisDaConsulta,
+  ESPERA_CONSULTA_MS,
   resolverIncerto,
   iniciarJobGamemode
 };

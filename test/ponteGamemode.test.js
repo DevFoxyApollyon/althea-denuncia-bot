@@ -1723,7 +1723,7 @@ test('incerto avisado antes da versão com o Relatório de punições: resolver 
 });
 
 
-test('TIMEOUT na primeira tentativa: espera 2 min por resposta atrasada, depois reenvia uma vez com o mesmo somar', async () => {
+test('TIMEOUT na primeira tentativa: espera 2 min, consulta a conta e reenvia uma vez (mesmo somar) se não está banida', async () => {
   const { conexao, segredo } = await guildGm('898');
   const punicao = await punicaoAceita('898', [{ contaId: '5', cmd: 'ban', tempo: 2, avisos: 1, motivo: 'MG', regra: 'MG' }]);
   await discordGm().enviarAoJogo({ punicaoId: punicao._id, guildId: '898', staff: staffA });
@@ -1735,9 +1735,14 @@ test('TIMEOUT na primeira tentativa: espera 2 min por resposta atrasada, depois 
   assert.ok(esperando.reenviarApos, 'espera a resposta atrasada');
   assert.equal((await chamar(conexao, segredo, '/pedidos')).corpo.pedidos.length, 0, 'não reenvia na hora');
 
-  // Depois da espera o job reenvia, com o mesmo somar.
+  // Depois da espera o job consulta a conta (não reenvia às cegas).
   const { client } = discordComDm();
   await incertosGm().verificarIncertos(client, Date.now() + m.pedidosGm.ESPERA_REENVIO_MS + 1000);
+  const [consulta] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
+  assert.deepEqual([consulta.tipo, consulta.conta, consulta.link], ['consultar', 5, undefined]);
+  assert.equal((await m.PontePedidoGm.findById(primeiro.id).lean()).status, 'incerto', 'esperando a consulta');
+  // Conta não banida: reenvia, com o mesmo somar.
+  await chamar(conexao, segredo, `/resultados/${consulta.id}`, { metodo: 'POST', corpo: resultado('aplicada', 'OK', { banido: 0, preso: 0, avisos: 0 }) });
   assert.equal((await m.PontePedidoGm.findById(primeiro.id).lean()).status, 'cancelado');
   const [segundo] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
   assert.equal(segundo.somar, true);
@@ -1757,6 +1762,79 @@ test('TIMEOUT na primeira tentativa: espera 2 min por resposta atrasada, depois 
   assert.equal((await m.PontePedidoGm.findById(c1.id).lean()).status, 'aplicada');
   assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: outra._id }), 1, 'sem segunda tentativa');
 });
+test('consulta depois do TIMEOUT: conta banida fica como aplicada sem reenviar; consulta sem resposta não reenvia', async () => {
+  const { conexao, segredo } = await guildGm('905');
+  const { client } = discordComDm();
+  const timeout = async (contaId) => {
+    const punicao = await punicaoAceita('905', [{ contaId, cmd: 'ban', tempo: 3, avisos: 1, motivo: 'MG', regra: 'MG' }]);
+    await discordGm().enviarAoJogo({ punicaoId: punicao._id, guildId: '905', staff: staffA });
+    const [p] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
+    await chamar(conexao, segredo, `/resultados/${p.id}`, { metodo: 'POST', corpo: resultado('erro', 'TIMEOUT_GAMEMODE') });
+    await incertosGm().verificarIncertos(client, Date.now() + m.pedidosGm.ESPERA_REENVIO_MS + 1000);
+    const [consulta] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
+    return { punicao, p, consulta };
+  };
+  // Banida: a gamemode aplicou e não respondeu. Fica aplicada, sem segunda tentativa.
+  const a = await timeout('51');
+  await chamar(conexao, segredo, `/resultados/${a.consulta.id}`, { metodo: 'POST', corpo: resultado('aplicada', 'OK', { banido: 1, preso: 0, avisos: 1 }) });
+  const pa = await m.PontePedidoGm.findById(a.p.id).lean();
+  assert.deepEqual([pa.status, pa.resolvidoPor.id], ['aplicada', 'althea']);
+  assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: a.punicao._id }), 1, 'sem reenvio');
+  assert.equal((await m.PontePunicao.findById(a.punicao._id).lean()).status, 'aplicada');
+
+  // Consulta recusada (gamemode sem Althea_Consultar): não reenvia, vai para o aviso de incerto.
+  const b = await timeout('52');
+  await chamar(conexao, segredo, `/resultados/${b.consulta.id}`, { metodo: 'POST', corpo: resultado('recusada', 'RECUSADO') });
+  const pb = await m.PontePedidoGm.findById(b.p.id).lean();
+  assert.deepEqual([pb.status, pb.reenviarApos], ['incerto', null]);
+  assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: b.punicao._id }), 1);
+
+  // Consulta que nunca volta: no fim do prazo, não reenvia.
+  const c = await timeout('53');
+  await incertosGm().verificarIncertos(client, Date.now() + m.pedidosGm.ESPERA_REENVIO_MS + incertosGm().ESPERA_CONSULTA_MS + 5000);
+  const pc = await m.PontePedidoGm.findById(c.p.id).lean();
+  assert.deepEqual([pc.status, pc.reenviarApos], ['incerto', null]);
+  assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: c.punicao._id }), 1);
+});
+
+test('link da denúncia: vai no pedido com selo próprio, fora do selo do pedido', async () => {
+  const proto = require('../services/ponteSamp/protocoloGm');
+  for (const v of vetores.links) {
+    assert.equal(proto.canonicoLink(v.id, v.link), v.canonico);
+    assert.equal(proto.hmac(vetores.segredo, v.canonico), v.seloLink);
+  }
+  assert.equal(proto.selarLink('s', { id: 'x' }, 'https://evil.example/x').link, undefined, 'só link do Discord');
+  const { conexao, segredo } = await guildGm('906');
+  const punicao = await punicaoAceita('906', [{ contaId: '61', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'MG', regra: 'MG' }]);
+  await m.PontePunicao.updateOne({ _id: punicao._id }, { $set: { 'msgDiscord.link': 'https://discord.com/channels/906/700/800' } });
+  await discordGm().enviarAoJogo({ punicaoId: punicao._id, guildId: '906', staff: staffA });
+  const [p] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
+  assert.equal(p.link, 'https://discord.com/channels/906/700/800');
+  assert.equal(p.seloLink, proto.hmac(segredo, proto.canonicoLink(p.id, p.link)));
+  const { link, seloLink, selo, ...campos } = p;
+  assert.equal(selo, proto.selarPedido(segredo, campos).selo, 'o selo do pedido não muda');
+  assert.ok(!p.motivo.includes('discord'), 'o link não vai no motivo');
+  void link; void seloLink;
+});
+
+test('perfil do jogador: avisos do bot no jogo separados das punições', async () => {
+  const { noJogo } = require('../site/rotas/jogadores');
+  const base = { guildId: '907', alvoId: new mongoose.Types.ObjectId(), motivo: 'MG [DC]', aprovadoPor: 'x', status: 'aplicada', respondidoEm: new Date() };
+  await m.PontePedidoGm.insertMany([
+    { ...base, punicaoId: new mongoose.Types.ObjectId(), tipo: 'ban', conta: 77, tempo: 3, avisos: 1 },
+    { ...base, punicaoId: new mongoose.Types.ObjectId(), tipo: 'ban', conta: 77, tempo: 0, avisos: 2 },
+    { ...base, punicaoId: new mongoose.Types.ObjectId(), tipo: 'cadeia', conta: 77, tempo: 60, avisos: 1 },
+    { ...base, punicaoId: new mongoose.Types.ObjectId(), tipo: 'desbanir', conta: 77, tempo: 0, avisos: 1 },
+    { ...base, punicaoId: new mongoose.Types.ObjectId(), tipo: 'ban', conta: 77, tempo: 5, avisos: 1, status: 'recusada' },
+    { ...base, punicaoId: new mongoose.Types.ObjectId(), tipo: 'consultar', conta: 77, tempo: 0, avisos: 0, resultado: { banido: true, preso: false, avisos: 2 } }
+  ]);
+  const jogo = await noJogo('907', '77');
+  assert.deepEqual([jogo.avisos, jogo.tirados, jogo.bans, jogo.permanentes, jogo.cadeias], [2, 1, 2, 1, 1], 'permanente não conta aviso');
+  assert.deepEqual([jogo.situacao.banido, jogo.situacao.avisos], [true, 2]);
+  assert.equal(jogo.itens.length, 4);
+  assert.equal(await noJogo('907', 'Fulano_Tal'), null, 'nick não tem histórico no jogo');
+});
+
 test('TIMEOUTs seguidos na mesma gamemode: reenvio automático segurado (vira incerto); volta quando ela responde', async () => {
   const { conexao, segredo } = await guildGm('904');
   const { client } = discordComDm();

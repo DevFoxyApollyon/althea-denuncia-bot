@@ -73,5 +73,13 @@
       "canonico": "pedido\n65f0a1b2c3d4e5f6a7b8c9d2|desbanir|472860||0|0|0|Revisao da denuncia [DC]|joao.staff|1800000100|0",
       "selo": "4cc45b317ceeda8937dedb0e8eb2f7a255caccd8bd3dce33bfa1028d3dd1a9ed"
     }
+  ],
+  "links": [
+    {
+      "id": "65f0a1b2c3d4e5f6a7b8c9d0",
+      "link": "https://discord.com/channels/595732094899060736/1100000000000000000/1200000000000000000",
+      "canonico": "link\n65f0a1b2c3d4e5f6a7b8c9d0|https://discord.com/channels/595732094899060736/1100000000000000000/1200000000000000000",
+      "seloLink": "f07c8bc05b07da4a6cae124006f8e6945e4ce21e1477221602076cdbee4d6be0"
+    }
   ]
 }
