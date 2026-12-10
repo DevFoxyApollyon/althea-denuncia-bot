@@ -291,6 +291,19 @@ test('motivo por acusado: quem fez o quê entre parênteses recebe a própria pu
   assert.deepEqual(porParte('2008579+2014105+2216309', '{2216309+2008579 rpftw } {2014105 saav+cs}'),
     [['2008579', 'rpftw'], ['2014105', 'saav+cs'], ['2216309', 'rpftw']]);
   assert.deepEqual(porParte('10+20', '[10 dm] [20 rush]'), [['10', 'dm'], ['20', 'rush']]);
+  // "os demais", "o resto": o motivo depois vale para quem não foi citado antes.
+  assert.deepEqual(porParte('1001+2002+3003', '1001 saav e os demais DM'), [['1001', 'saav'], ['2002', 'DM'], ['3003', 'DM']]);
+  assert.deepEqual(porParte('1001+2002', '1001 saav, o resto: DM'), [['1001', 'saav'], ['2002', 'DM']]);
+  assert.deepEqual(porParte('1001+2002', 'ofensa a outros players').map(a => a[1]), ['ofensa a outros players', 'ofensa a outros players']);
+  // Caso real: "678" não está entre os acusados (era 878?). Ninguém leva punição automática.
+  const acusados = '1890288+1499786+1939779+61+1586389+878+4440+2090797+1413889+255823';
+  const errado = m.aceite.montarAlvos({ acusadoId: acusados, motivoAceite: '678 quebra de regra da negociação e os demais id DM' });
+  assert.ok(errado.every(a => !a.regra && !a.motivo), 'nada automático com ID fora dos acusados');
+  assert.deepEqual(m.aceite.contasForaDosAcusados('678 quebra de regra e os demais DM', acusados.split('+')), ['678']);
+  assert.deepEqual(m.aceite.contasForaDosAcusados('cadeia 120 min, ban 300 dias', ['1']), [], 'tempo não é conta');
+  const certo = m.aceite.montarAlvos({ acusadoId: acusados, motivoAceite: '878 quebra de regra da negociação e os demais id DM' });
+  assert.deepEqual(certo.filter(a => a.contaId !== '878').map(a => [a.tempo, a.motivo]).filter(([t, mo]) => t !== 5 || mo !== 'DM'), [], 'os demais: DM');
+  assert.equal(certo.find(a => a.contaId === '878').motivo, 'quebra de regra da negociação');
   // Emoji colado no ID do aceite ("🔄1198817"): a conta é lida.
   const { separarContas } = require('../services/ponteSamp/validacao');
   assert.deepEqual(separarContas('🔄1198817'), ['1198817']);

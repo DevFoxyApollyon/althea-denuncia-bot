@@ -58,6 +58,8 @@ const pontePunicaoSchema = new mongoose.Schema({
     motivo: { type: String, default: '' },
     provas: { type: String, default: '' }
   },
+  // Aviso do aceite para o responsável (ex.: o motivo cita uma conta que não está entre os acusados).
+  alertaAceite: { type: String, default: '', maxlength: 300 },
   mensagens: {
     topicoMsgId: { type: String, default: '' },
     canalMsgId: { type: String, default: '' },

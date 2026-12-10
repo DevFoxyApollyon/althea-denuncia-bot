@@ -2204,6 +2204,35 @@ test('tabela de motivos salva: a punição parada pelo motivo é corrigida e vai
   }
 });
 
+test('Cadastrar motivo: botão no embed com motivo fora da tabela; cadastrar libera e envia a punição', async () => {
+  const gm = require('../services/ponteSamp/discordGm');
+  const motivos = require('../services/ponteSamp/motivos');
+  const { reclassificarFila } = require('../services/ponteSamp/aceite');
+  const guildId = '100000000000000996';
+  await guildGm(guildId);
+  const parada = await punicaoAceita(guildId, [{ contaId: '33', cmd: 'ban', tempo: 1, avisos: 1, motivo: 'quebra de negociação', regra: '' }]);
+  const botoes = gm.montarMensagemGm(await m.PontePunicao.findById(parada._id).lean(), [], null).components.flatMap(l => l.toJSON().components);
+  assert.ok(botoes.some(b => b.custom_id === gm.BOTAO_CADASTRAR_MOTIVO + parada._id));
+  // Sem motivo escrito (ex.: ID fora dos acusados): não tem o que cadastrar.
+  const semMotivo = await punicaoAceita(guildId, [{ contaId: '34', cmd: 'ban', tempo: 1, avisos: 1, motivo: '', regra: '' }]);
+  const botoes2 = gm.montarMensagemGm({ ...(await m.PontePunicao.findById(semMotivo._id).lean()), alertaAceite: 'O motivo cita 678' }, [], null);
+  assert.ok(!botoes2.components.flatMap(l => l.toJSON().components).some(b => b.custom_id.startsWith(gm.BOTAO_CADASTRAR_MOTIVO)));
+  assert.match(botoes2.embeds[0].data.description, /O motivo cita 678/);
+  try {
+    assert.match((await motivos.cadastrarMotivo({ nome: 'X1', tipo: 'pular', tempo: 1, autor: 't' })).erro, /ban, cadeia ou neutro/);
+    assert.match((await motivos.cadastrarMotivo({ nome: 'DM', tipo: 'ban', tempo: 1, autor: 't' })).erro, /já está na tabela/);
+    const r = await motivos.cadastrarMotivo({ nome: 'quebra de negociação', sinonimos: ['QRN'], tipo: 'ban', tempo: '4', avisos: '1', autor: 't' });
+    assert.equal(r.item.nome, 'QUEBRA DE NEGOCIACAO');
+    assert.deepEqual([r.item.tempo, r.item.avisos, r.item.sinonimos], [4, 1, ['QUEBRA DE NEGOCIACAO', 'QRN']]);
+    assert.ok(r.tabela.some(t => t.nome === 'DM'), 'o resto da tabela continua');
+    const fila = await reclassificarFila({ tabela: r.tabela, lista: [await m.PontePunicao.findById(parada._id).lean()], enviarComo: { id: DONO, nome: 'Dono (motivos)' } });
+    assert.deepEqual(fila.enviadas, [String(parada._id)]);
+    assert.equal((await m.PontePunicao.findById(parada._id).lean()).alvos[0].tempo, 4);
+  } finally {
+    await motivos.salvarTabela([], 'teste');
+  }
+});
+
 test('/admin esperando envio: o dono corrige o motivo e envia ao jogo pelo painel', async () => {
   process.env.OWNER_DISCORD_ID = DONO;
   const guildId = '100000000000000995';

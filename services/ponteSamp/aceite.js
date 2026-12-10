@@ -21,7 +21,33 @@ const linhaAguardando = (texto) => [AGUARDANDO, AGUARDANDO_ANTIGO].find(l => tex
 //   "1921(saav rush)", "(1921 saav rush" ou "1921 saav rush" → 1921: "saav rush"
 //   "1039 saav + rush + 1921 +saav"               → 1039: "saav + rush"; 1921: "saav"
 // Acusado que não aparece em nenhuma parte fica de fora (leva o motivo inteiro).
+// "os demais", "o resto", "os outros", "os restantes": o motivo depois disso vale para quem
+// não foi citado antes ("1001 saav e os demais DM" → 1001: "saav"; os outros: "DM").
+const RE_DEMAIS = /(?:^|[^\p{L}\p{N}_])(?:e\s+)?(?:(?:para|pra|pros?)\s+)?(?:(?:os|as)\s+(?:demais|outros|outras|restantes)|o\s+resto|demais|restantes)(?:\s+(?:ids?|contas?|acusados?|jogadores?|players?))?(?![\p{L}\p{N}_])/iu;
 function motivosPorAcusado(texto, acusados) {
+  const bruto = String(texto || '');
+  const demais = RE_DEMAIS.exec(bruto);
+  const motivoDemais = demais ? bruto.slice(demais.index + demais[0].length).replace(/^[\s:=\-–>+,]+|\s+$/g, '').trim() : '';
+  if (motivoDemais) {
+    const mapa = separarPorAcusado(bruto.slice(0, demais.index), acusados, { exigirTodos: false });
+    for (const a of acusados) if (!mapa.has(a.toLowerCase())) mapa.set(a.toLowerCase(), motivoDemais);
+    return mapa;
+  }
+  return separarPorAcusado(bruto, acusados, { exigirTodos: true });
+}
+
+// Número de conta citado no motivo que não está entre os acusados ("678 quebra de regra"
+// com acusados 878 e 61): provável erro de digitação. Tempo ("120 min", "30 dias") não conta.
+function contasForaDosAcusados(texto, acusados) {
+  const lista = new Set(acusados.map(a => a.toLowerCase()));
+  const achados = [];
+  for (const m of String(texto || '').matchAll(/(?<![\p{L}\p{N}_])(\d{3,9})(?![\p{L}\p{N}_])(?!\s*(?:d|dias?|min|minutos?|h|horas?|avisos?)(?![\p{L}]))/giu)) {
+    if (!lista.has(m[1]) && !achados.includes(m[1])) achados.push(m[1]);
+  }
+  return achados;
+}
+
+function separarPorAcusado(texto, acusados, { exigirTodos }) {
   const mapa = new Map();
   const escapar = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const juntar = (chave, motivo) => mapa.set(chave, mapa.has(chave) ? `${mapa.get(chave)} + ${motivo}` : motivo);
@@ -66,7 +92,7 @@ function motivosPorAcusado(texto, acusados) {
   // Texto corrido (sem parênteses nem /) só separa se citar todos os acusados:
   // "VDM, Rush + Saav de ambos e Slide do 1267835" vale inteiro para os dois.
   const corrido = !/[(){}[\]/|;]/.test(String(texto || ''));
-  if (corrido && !acusados.every(a => mapa.has(a.toLowerCase()))) return new Map();
+  if (exigirTodos && corrido && !acusados.every(a => mapa.has(a.toLowerCase()))) return new Map();
   return mapa;
 }
 
@@ -75,9 +101,15 @@ function montarAlvos(denuncia, tabela) {
   // Cada acusado pode vir pelo ID da conta (472860) ou pelo nick (Fulano_Tal).
   const acusados = separarContas(denuncia.acusadoId);
   const porAcusado = motivosPorAcusado(denuncia.motivoAceite, acusados);
+  // O motivo cita uma conta que não está entre os acusados: não dá para saber de quem é cada
+  // motivo. Ninguém leva punição automática (sem motivo e sem regra); o responsável confere no Editar.
+  const suspeitos = contasForaDosAcusados(denuncia.motivoAceite, acusados);
   return acusados
     .filter(a => RE_CONTA.test(a) || RE_NICK.test(a))
     .map(a => {
+      if (suspeitos.length) {
+        return { contaId: RE_CONTA.test(a) ? a : '', nick: RE_CONTA.test(a) ? '' : a, cmd: CMD_PADRAO, tempo: TEMPO_PADRAO, avisos: 1, regra: '', motivo: '' };
+      }
       const proprio = porAcusado.get(a.toLowerCase());
       // Motivo separado por conta, mas esta conta não foi citada: não leva o texto inteiro
       // (somaria a punição de todos). Fica sem motivo e sem regra: o automático não aplica,
@@ -108,6 +140,11 @@ async function registrarAceite({ client, denuncia, origem, staff, canalMensagem 
     if (!servidor) return null;
 
     const todos = montarAlvos(denuncia, (await obterTabela()).tabela);
+    const suspeitos = contasForaDosAcusados(denuncia.motivoAceite, separarContas(denuncia.acusadoId));
+    const alertaAceite = suspeitos.length
+      ? `O motivo cita ${suspeitos.join(', ')}, que não está entre os acusados. Ninguém recebeu punição automática: confira cada jogador no Editar.`.slice(0, 300)
+      : '';
+    if (alertaAceite) log.warn(`Denúncia ${denuncia._id}: ${alertaAceite}`);
     // Só registro (ex.: mute já dado no jogo): o aceite segue, mas nada vai para o jogo.
     const alvos = todos.filter(a => a.cmd !== 'registro');
     if (!alvos.length && todos.length) return { soRegistro: true };
@@ -137,6 +174,7 @@ async function registrarAceite({ client, denuncia, origem, staff, canalMensagem 
         topicoPrivado: Boolean(denuncia.threadId && denuncia.messageId && denuncia.threadId !== denuncia.messageId)
       },
       alvos,
+      alertaAceite,
       versao: 0,
       criadoEm: new Date()
     };
@@ -171,7 +209,7 @@ async function registrarAceite({ client, denuncia, origem, staff, canalMensagem 
       const refeita = await PontePunicao.findOneAndUpdate(
         { _id: punicao._id, status: punicao.status, versao: punicao.versao },
         {
-          $set: { status: 'aceita', executor: '', alvos, aceitoPor: novo.aceitoPor, aceitoEm: new Date(), 'msgDiscord.motivo': novo.msgDiscord.motivo, 'msgDiscord.acusado': novo.msgDiscord.acusado },
+          $set: { status: 'aceita', executor: '', alvos, alertaAceite, aceitoPor: novo.aceitoPor, aceitoEm: new Date(), 'msgDiscord.motivo': novo.msgDiscord.motivo, 'msgDiscord.acusado': novo.msgDiscord.acusado },
           $inc: { versao: 1 }
         },
         { returnDocument: 'after', runValidators: true }
@@ -399,4 +437,4 @@ async function refazerSemJogador(client) {
   return refeitas;
 }
 
-module.exports = { registrarAceite, atualizarMensagensDiscord, marcarAplicadaNoDiscord, limparAguardando, montarAlvos, motivosPorAcusado, reclassificarFila, voltarParaCadeiaStaff, refazerSemJogador, refazerJogadores };
+module.exports = { registrarAceite, atualizarMensagensDiscord, marcarAplicadaNoDiscord, limparAguardando, montarAlvos, motivosPorAcusado, contasForaDosAcusados, reclassificarFila, voltarParaCadeiaStaff, refazerSemJogador, refazerJogadores };

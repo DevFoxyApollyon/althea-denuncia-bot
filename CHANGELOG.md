@@ -6,6 +6,14 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.4.0] - 2026-12-10
+### ✨ Novidades
+- **Cadastrar motivo direto no Relatório de punições:** punição parada por motivo fora da tabela ganha o botão **📝 Cadastrar motivo**. O formulário já vem com o motivo escrito no aceite (nome, sinônimos, tipo, tempo e avisos). Ao salvar, o motivo entra na tabela de todos os servidores e o que ficou completo vai sozinho para o jogo em nome de quem cadastrou, igual ao `/ponte motivos`. Motivo que já existe não é trocado por aqui.
+- Aceite com **"os demais"**, **"o resto"**, **"os outros"** ou **"os restantes"**: o motivo que vem depois vale para quem não foi citado antes (`878 quebra de negociação e os demais DM` → 878 com o primeiro motivo; os outros com DM).
+
+### 🔧 Correções
+- Aceite que cita no motivo uma conta que não está entre os acusados (ex.: `678 ...` com acusados 878 e 61): ninguém recebe punição automática. Antes o motivo inteiro ia para todos e, com um motivo permanente no meio, todos levavam ban permanente. O embed avisa qual número não bate e o responsável confere cada jogador no Editar.
+
 ## [4.3.1] - 2026-12-10
 ### 🔧 Correções
 - **Reenvio automático segurado quando a gamemode só devolve TIMEOUT:** depois de 3 `TIMEOUT_GAMEMODE` seguidos na mesma gamemode (ela busca o pedido, mas nunca chama `Althea_Concluir`), o bot para de reenviar sozinho. Se a gamemode aplica e só não responde, cada reenvio punia de novo (ban somado e aviso em dobro). Os pedidos ficam incertos e vão para o aviso com os botões **Foi aplicada** e **Não foi aplicada, reenviar**. Os que já esperavam o reenvio também param. O reenvio volta sozinho na primeira resposta que não for TIMEOUT; pausa e limite por hora não contam.

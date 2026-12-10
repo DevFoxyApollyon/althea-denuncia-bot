@@ -78,6 +78,24 @@ function textoParaTabela(texto) {
   return { lista };
 }
 
+// Um motivo novo no fim da tabela (botão "Cadastrar motivo" do Relatório de punições).
+// tipo: ban, cadeia ou neutro. Nome que já existe não é trocado: muda pelo /ponte motivos.
+async function cadastrarMotivo({ nome, sinonimos = [], tipo, tempo, avisos, autor }) {
+  const cmd = { ban: 'ban', cadeia: 'cadeia', neutro: 'registro', registro: 'registro' }[String(tipo || '').trim().toLowerCase()];
+  if (!cmd) return { erro: 'Tipo precisa ser ban, cadeia ou neutro.' };
+  const { tabela } = await obterTabela();
+  const lista = tabela.map(t => ({ nome: t.nome, sinonimos: t.sinonimos.slice(1), cmd: t.cmd, tempo: t.tempo, avisos: t.avisos, texto: t.texto }));
+  const item = { nome, sinonimos, cmd, tempo: cmd === 'registro' ? 0 : Number(tempo), avisos: cmd === 'registro' ? 0 : Number(avisos || 0) };
+  const { erro, regras } = validarTabela([item]);
+  if (erro) return { erro };
+  const novo = regras[0];
+  const existentes = new Set(tabela.flatMap(t => t.sinonimos));
+  const repetidos = [novo.nome, ...novo.sinonimos].filter(n => existentes.has(n));
+  if (repetidos.length) return { erro: `${repetidos.join(', ')} já está na tabela. Para mudar a punição dele, use /ponte motivos.` };
+  const salvo = await salvarTabela([...lista, { ...novo, texto: novo.texto }], autor, { podeApagar: false });
+  return salvo.erro ? salvo : { ...salvo, item: salvo.tabela.find(t => t.nome === novo.nome) };
+}
+
 const limparCache = () => { cache = null; };
 
-module.exports = { obterTabela, salvarTabela, tabelaParaTexto, textoParaTabela, limparCache };
+module.exports = { obterTabela, salvarTabela, cadastrarMotivo, tabelaParaTexto, textoParaTabela, limparCache };

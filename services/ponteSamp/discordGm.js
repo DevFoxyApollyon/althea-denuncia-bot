@@ -25,6 +25,9 @@ const BOTAO_CANCELAR = 'ponte_gm_cancelar:';
 const BOTAO_SEM_JOGO = 'ponte_gm_semjogo:';
 // Motivo fora da tabela com um parecido: usa o da tabela e já envia (um clique).
 const BOTAO_USAR_SUGESTAO = 'ponte_gm_sugestao:';
+// Motivo fora da tabela: cadastra na tabela ali mesmo (formulário) e envia o que ficou completo.
+const BOTAO_CADASTRAR_MOTIVO = 'ponte_gm_cadmotivo:';
+const MODAL_CADASTRAR_MOTIVO = 'ponte_gm_cadmotivo_modal:';
 const SEM_JOGO = 'manual:';
 const MENU_ALVO = 'ponte_gm_alvo:';
 const MODAL_ALVO = 'ponte_gm_modal:';
@@ -169,6 +172,7 @@ function montarMensagemGm(punicao, pedidos, servidor, nicks = new Map()) {
       punicao.aceitoPor?.nome && `✅ **Aceita por:** ${punicao.aceitoPor.nome}`].filter(Boolean).join('  ·  '),
     '',
     situacao,
+    esperandoEnvio && punicao.alertaAceite && alvos.some(a => !a.regra) && `⚠️ ${punicao.alertaAceite}`,
     teste && punicao.status !== 'cancelada' && '🧪 Modo teste ligado: a gamemode só simula, nada é aplicado.',
     punicao.msgDiscord?.link && `🔗 [Abrir denúncia](${punicao.msgDiscord.link})`
   ].filter(linha => linha !== false && linha !== null && linha !== undefined);
@@ -214,12 +218,16 @@ function montarMensagemGm(punicao, pedidos, servidor, nicks = new Map()) {
   const linhas = botoes.length ? [new ActionRowBuilder().addComponents(botoes.slice(0, 5))] : [];
   // Motivo fora da tabela com um parecido: botão próprio, numa linha nova (a primeira já tem 4 ou 5).
   const sugestoes = [...new Set(alvos.filter(a => !a.regra && a.sugestao).map(a => a.sugestao))];
+  const foraDaTabela = alvos.some(a => !a.regra && a.motivo);
+  const extras = [];
   if (punicao.status === 'aceita' && !jaBanidoPermanente && sugestoes.length) {
     const rotulo = sugestoes.length === 1 ? `Usar ${sugestoes[0]} e enviar` : 'Usar os motivos parecidos e enviar';
-    linhas.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(BOTAO_USAR_SUGESTAO + id).setLabel(rotulo.slice(0, 80)).setEmoji('💡').setStyle(ButtonStyle.Primary)
-    ));
+    extras.push(new ButtonBuilder().setCustomId(BOTAO_USAR_SUGESTAO + id).setLabel(rotulo.slice(0, 80)).setEmoji('💡').setStyle(ButtonStyle.Primary));
   }
+  if (punicao.status === 'aceita' && !jaBanidoPermanente && foraDaTabela) {
+    extras.push(new ButtonBuilder().setCustomId(BOTAO_CADASTRAR_MOTIVO + id).setLabel('Cadastrar motivo').setEmoji('📝').setStyle(ButtonStyle.Secondary));
+  }
+  if (extras.length) linhas.push(new ActionRowBuilder().addComponents(extras));
   return { embeds: [embed], components: linhas };
 }
 
@@ -535,6 +543,8 @@ async function editarAlvoGm({ client = null, punicaoId, guildId, alvoId, versao,
 
 module.exports = {
   BOTAO_USAR_SUGESTAO,
+  BOTAO_CADASTRAR_MOTIVO,
+  MODAL_CADASTRAR_MOTIVO,
   usarSugestaoEEnviar,
   BOTAO_ENVIAR,
   BOTAO_EDITAR,

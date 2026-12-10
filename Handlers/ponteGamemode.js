@@ -7,7 +7,8 @@ const PontePunicao = require('../models/PontePunicao');
 const gm = require('../services/ponteSamp/discordGm');
 const { BOTAO_INCERTO_OK, resolverIncerto, resolverIncertosDaPunicao } = require('../services/ponteSamp/incertosGm');
 const { getConfig } = require('../utils/configCache');
-const { obterTabela } = require('../services/ponteSamp/motivos');
+const { obterTabela, cadastrarMotivo } = require('../services/ponteSamp/motivos');
+const { reclassificarFila } = require('../services/ponteSamp/aceite');
 const { classificarMotivo } = require('../services/ponteSamp/validacao');
 const { Logger } = require('../utils/logger');
 
@@ -191,6 +192,65 @@ async function handleModalAlvoGm(interaction) {
   }).catch(() => {});
 }
 
+// "Cadastrar motivo": motivo fora da tabela vira motivo da tabela ali mesmo. O formulário já
+// vem com o motivo escrito no aceite; ao salvar, a fila é reclassificada e o que ficou
+// completo vai para o jogo em nome de quem cadastrou (igual ao /ponte motivos).
+async function handleCadastrarMotivoGm(interaction) {
+  const [punicaoId] = partes(interaction.customId, gm.BOTAO_CADASTRAR_MOTIVO) || [];
+  if (!punicaoId || !(await exigirResponsavel(interaction))) return;
+  const punicao = await punicaoParaEditar(interaction, punicaoId);
+  if (!punicao) return;
+  const fora = gm.alvosAtivos(punicao).find(a => !a.regra && a.motivo);
+  if (!fora) return interaction.reply(efemero('✅ Todos os jogadores desta punição já têm motivo da tabela.'));
+  const sugestaoNome = String(fora.motivo).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
+    .replace(/[^A-Z0-9 /+-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+  const campo = (id, rotulo, valor, max, exemplo, obrigatorio = true) => new ActionRowBuilder().addComponents(
+    new TextInputBuilder().setCustomId(id).setLabel(rotulo).setStyle(TextInputStyle.Short).setRequired(obrigatorio).setMaxLength(max)
+      .setValue(String(valor ?? '').slice(0, max)).setPlaceholder(exemplo)
+  );
+  await interaction.showModal(new ModalBuilder()
+    .setCustomId(`${gm.MODAL_CADASTRAR_MOTIVO}${punicao._id}`)
+    .setTitle('Cadastrar motivo (todos os servidores)')
+    .addComponents(
+      campo('nome', 'Nome (precisa aparecer no motivo escrito)', sugestaoNome, 30, 'Ex.: QUEBRA DE NEGOCIACAO'),
+      campo('sinonimos', 'Sinônimos (opcional, separados por vírgula)', '', 100, 'Ex.: QRN, QUEBRA NEGOCIACAO', false),
+      campo('tipo', 'Tipo (ban, cadeia ou neutro)', 'ban', 6, 'ban, cadeia ou neutro'),
+      campo('tempo', 'Tempo (neutro não usa)', '', 5, 'Ban: dias (0 = permanente). Cadeia: minutos.', false),
+      campo('avisos', 'Avisos', '0', 2, '0 a 10', false)
+    ));
+}
+
+async function handleModalCadastrarMotivoGm(interaction) {
+  const [punicaoId] = partes(interaction.customId, gm.MODAL_CADASTRAR_MOTIVO) || [];
+  if (!punicaoId || !(await exigirResponsavel(interaction))) return;
+  await interaction.deferReply({ flags: [MessageFlags.Ephemeral] });
+  const ler = (id) => { try { return interaction.fields.getTextInputValue(id) ?? ''; } catch { return ''; } };
+  const staff = staffDe(interaction);
+  const r = await cadastrarMotivo({
+    nome: ler('nome'),
+    sinonimos: ler('sinonimos').split(/[,|]/).map(s => s.trim()).filter(Boolean),
+    tipo: ler('tipo'),
+    tempo: ler('tempo').trim() || 'x',
+    avisos: ler('avisos').trim() || 0,
+    autor: `${interaction.user.tag} (Discord, ${interaction.guild.name}, Relatório de punições)`
+  }).catch((error) => {
+    log.error('Falha ao cadastrar motivo pelo Relatório de punições', error);
+    return { erro: 'Não foi possível salvar. Tente de novo.' };
+  });
+  if (r.erro) return interaction.editReply({ content: `❌ ${r.erro}` }).catch(() => {});
+  log.info(`Motivo ${r.item.nome} cadastrado por ${interaction.user.tag} pelo Relatório de punições (${r.item.grupo}).`);
+  const fila = await reclassificarFila({ client: interaction.client, tabela: r.tabela, enviarComo: { id: staff.id, nome: `${staff.nome} (motivos)` } })
+    .catch(() => null);
+  require('../commands/provaStaff').atualizarProvasForaDaTabela({ client: interaction.client, tabela: r.tabela }).catch(() => {});
+  const atual = await PontePunicao.findById(punicaoId).lean().catch(() => null);
+  const enviada = fila?.enviadas?.includes(String(punicaoId));
+  const parada = atual?.status === 'aceita' && gm.alvosAtivos(atual).some(a => !a.regra);
+  const fim = enviada ? ' 📤 Esta punição foi enviada ao jogo.'
+    : parada ? ' ⚠️ Esta punição ainda tem jogador com motivo fora da tabela: o nome cadastrado precisa aparecer no motivo escrito. Use o Editar se for o caso.'
+      : '';
+  await interaction.editReply({ content: `✅ Motivo **${r.item.nome}** cadastrado: ${r.item.grupo}. Vale para todos os servidores.${fim}` }).catch(() => {});
+}
+
 // Botões do aviso de incerto no Log Admin: "Foi aplicada" ou "Não foi aplicada, reenviar".
 async function handleIncertoGm(interaction) {
   const aplicada = interaction.customId.startsWith(BOTAO_INCERTO_OK);
@@ -225,4 +285,4 @@ async function handleIncertoDaPunicaoGm(interaction) {
   await interaction.editReply({ content: texto }).catch(() => {});
 }
 
-module.exports = { handleUsarSugestaoGm, handleIncertoDaPunicaoGm, handleEnviarGm, handleCancelarGm, handleSemJogoGm, handleEditarGm, handleMenuAlvoGm, handleModalAlvoGm, handleIncertoGm, modalDoAlvo, comTabelaAtual, alvoNovo };
+module.exports = { handleCadastrarMotivoGm, handleModalCadastrarMotivoGm, handleUsarSugestaoGm, handleIncertoDaPunicaoGm, handleEnviarGm, handleCancelarGm, handleSemJogoGm, handleEditarGm, handleMenuAlvoGm, handleModalAlvoGm, handleIncertoGm, modalDoAlvo, comTabelaAtual, alvoNovo };
