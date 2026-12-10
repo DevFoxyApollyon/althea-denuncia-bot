@@ -140,6 +140,19 @@ const TIPOS_COM_REENVIO = ['ban', 'cadeia'];
 const ESPERA_REENVIO_MS = 2 * 60 * 1000;
 const podeReenviarSozinho = (pedido) => !!pedido && !pedido.reenvioAutomatico && TIPOS_COM_REENVIO.includes(pedido.tipo);
 
+// Gamemode que só devolve TIMEOUT (busca o pedido, mas nunca chama Althea_Concluir): o
+// reenvio automático fica segurado. Se ela aplica e só não responde, cada reenvio pune de
+// novo (ban somado e aviso em dobro). Os pedidos vão para o aviso de incerto, com os botões.
+// Volta sozinho na primeira resposta que não for TIMEOUT. Pausa e limite por hora não contam.
+const TIMEOUTS_SEGUIDOS_PARA_SEGURAR = 3;
+async function gamemodeSemResponder(conexaoId) {
+  if (!conexaoId) return false;
+  const ultimos = await PontePedidoGm.find(
+    { conexaoId, respondidoEm: { $ne: null }, codigo: { $nin: ['PAUSADO', 'LIMITE_HORA'] } }, { codigo: 1 }
+  ).sort({ respondidoEm: -1 }).limit(TIMEOUTS_SEGUIDOS_PARA_SEGURAR).lean();
+  return ultimos.length >= TIMEOUTS_SEGUIDOS_PARA_SEGURAR && ultimos.every(p => p.codigo === 'TIMEOUT_GAMEMODE');
+}
+
 async function reenviarSozinho(pedido, agora = Date.now()) {
   if (!podeReenviarSozinho(pedido)) return null;
   const resolvidoPor = { id: 'althea', nome: 'Althea (reenvio automático)', em: new Date(agora) };
@@ -330,14 +343,20 @@ async function registrarResultado({ client = null, conexao, pedidoId, dados, ago
   // Desbanir da troca de motivo: libera o ban que esperava por ele (com o total ou do jeito antigo).
   if (pedido.troca && pedido.tipo === 'desbanir') await require('./trocaDeBan').liberarDepoisDoDesban(pedido).catch(() => {});
   // TIMEOUT: espera uma resposta atrasada e depois tenta de novo (uma vez; ver verificarIncertos).
+  // Com TIMEOUTs seguidos na mesma gamemode, não reenvia: fica incerto para a staff conferir.
   let reenvio = null;
+  let segurado = false;
   if (pedido.status === 'incerto' && dados.codigo === 'TIMEOUT_GAMEMODE' && podeReenviarSozinho(pedido)) {
-    reenvio = { reenviarApos: new Date(agora + ESPERA_REENVIO_MS) };
-    await PontePedidoGm.updateOne({ _id: pedido._id, status: 'incerto' }, { $set: { reenviarApos: reenvio.reenviarApos } });
+    if (await gamemodeSemResponder(conexao._id)) {
+      segurado = true;
+    } else {
+      reenvio = { reenviarApos: new Date(agora + ESPERA_REENVIO_MS) };
+      await PontePedidoGm.updateOne({ _id: pedido._id, status: 'incerto' }, { $set: { reenviarApos: reenvio.reenviarApos } });
+    }
   }
 
   const alerta = dados.codigo === 'SELO_INVALIDO' ? 'selo' : (devolvida && pedido.status === 'erro' ? 'devolucoes' : null);
-  return { http: 200, pedido, novo: true, alerta, reenvio };
+  return { http: 200, pedido, novo: true, alerta, reenvio, segurado };
 }
 
 // Punições antigas paradas com a conta já banida (JA_BANIDO, antes de contar como aplicado):
@@ -383,6 +402,8 @@ module.exports = {
   entregarPedidos,
   marcarIncertos,
   reenviarSozinho,
+  gamemodeSemResponder,
+  TIMEOUTS_SEGUIDOS_PARA_SEGURAR,
   ESPERA_REENVIO_MS,
   registrarAplicada,
   fecharPunicaoSePronta,

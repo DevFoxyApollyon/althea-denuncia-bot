@@ -100,5 +100,7 @@ pontePedidoGmSchema.index({ criadoEm: -1 });
 pontePedidoGmSchema.index({ guildId: 1, criadoEm: -1 });
 // Status ao vivo (a cada 15 s): tempo de resposta da gamemode nas últimas 24 h.
 pontePedidoGmSchema.index({ guildId: 1, respondidoEm: -1 });
+// TIMEOUTs seguidos de uma gamemode (segura o reenvio automático): últimas respostas da conexão.
+pontePedidoGmSchema.index({ conexaoId: 1, respondidoEm: -1 });
 
 module.exports = modelSecundario('PontePedidoGm', pontePedidoGmSchema, 'pontepedidosgm');

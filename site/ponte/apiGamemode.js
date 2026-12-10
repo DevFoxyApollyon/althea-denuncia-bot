@@ -10,7 +10,7 @@ const PonteUso = require('../../models/PonteUso');
 const { ponteLigada } = require('../../services/ponteSamp/gestao');
 const { chaveMestraConfigurada, decifrar } = require('../../services/ponteSamp/cifra');
 const { assinaturaConfere } = require('../../services/ponteSamp/protocoloGm');
-const { entregarPedidos, lerResultado, registrarResultado, descreverComando, explicarCodigo } = require('../../services/ponteSamp/pedidosGm');
+const { entregarPedidos, lerResultado, registrarResultado, descreverComando, explicarCodigo, TIMEOUTS_SEGUIDOS_PARA_SEGURAR } = require('../../services/ponteSamp/pedidosGm');
 const { atualizarMensagemGm } = require('../../services/ponteSamp/discordGm');
 const { alertarSeloInvalido, alertarIpBloqueado, alertarDevolucoes } = require('../../services/ponteSamp/alertasGm');
 const PontePedidoGm = require('../../models/PontePedidoGm');
@@ -248,6 +248,9 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
       if (!['aplicada', 'simulada'].includes(dados.status) && !CODIGOS_SEM_LOG.includes(dados.codigo) && !repetidoDoLimite && !r.pedido.troca) log?.warn?.(linha);
       if (r.reenvio) {
         log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: TIMEOUT na primeira tentativa. Esperando 2 min por uma resposta atrasada; sem ela, reenvia sozinho uma vez.`);
+      }
+      if (r.segurado) {
+        log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: a gamemode "${conexao.nome}" teve ${TIMEOUTS_SEGUIDOS_PARA_SEGURAR} TIMEOUTs seguidos. Reenvio automático segurado para não punir em dobro; confira no jogo e use os botões do aviso de pedido incerto. Volta sozinho quando ela responder.`);
       }
       if (dados.codigo === 'TIMEOUT_GAMEMODE') {
         log?.warn?.(`[PonteGm] Diagnóstico do pedido ${r.pedido._id}: a gamemode "${conexao.nome}" buscou o pedido`

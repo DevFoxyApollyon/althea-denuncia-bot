@@ -1757,6 +1757,40 @@ test('TIMEOUT na primeira tentativa: espera 2 min por resposta atrasada, depois 
   assert.equal((await m.PontePedidoGm.findById(c1.id).lean()).status, 'aplicada');
   assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: outra._id }), 1, 'sem segunda tentativa');
 });
+test('TIMEOUTs seguidos na mesma gamemode: reenvio automático segurado (vira incerto); volta quando ela responde', async () => {
+  const { conexao, segredo } = await guildGm('904');
+  const { client } = discordComDm();
+  const N = m.pedidosGm.TIMEOUTS_SEGUIDOS_PARA_SEGURAR;
+  let t = Date.now();
+  const timeout = async (contaId) => {
+    const punicao = await punicaoAceita('904', [{ contaId, cmd: 'ban', tempo: 3, avisos: 1, motivo: 'MG', regra: 'MG' }]);
+    await discordGm().enviarAoJogo({ punicaoId: punicao._id, guildId: '904', staff: staffA });
+    const [p] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
+    await m.pedidosGm.registrarResultado({ conexao, pedidoId: p.id, dados: { status: 'erro', codigo: 'TIMEOUT_GAMEMODE', nome: '', organizacao: '', conta: 0 }, agora: (t += 1000) });
+    return m.PontePedidoGm.findById(p.id).lean();
+  };
+  // Os primeiros esperam a resposta atrasada (reenvio normal).
+  const esperando = [];
+  for (let i = 1; i < N; i++) esperando.push(await timeout(String(10 + i)));
+  assert.ok(esperando.every(p => p.reenviarApos), 'antes do limite, reenvio agendado');
+  // O N-ésimo TIMEOUT seguido: não agenda reenvio.
+  const segurado = await timeout('20');
+  assert.deepEqual([segurado.status, segurado.reenviarApos], ['incerto', null]);
+  // Os que já esperavam também não são reenviados: viram aviso de incerto.
+  await incertosGm().verificarIncertos(client, t + m.pedidosGm.ESPERA_REENVIO_MS + 1000);
+  for (const p of esperando) {
+    const salvo = await m.PontePedidoGm.findById(p._id).lean();
+    assert.deepEqual([salvo.status, salvo.reenviarApos], ['incerto', null]);
+  }
+  assert.equal(await m.PontePedidoGm.countDocuments({ guildId: '904', reenvioAutomatico: true }), 0, 'nenhum reenvio automático');
+
+  // A gamemode volta a responder: o próximo TIMEOUT tem reenvio de novo.
+  const punicao = await punicaoAceita('904', [{ contaId: '30', cmd: 'ban', tempo: 1, avisos: 0, motivo: 'MG', regra: 'MG' }]);
+  await discordGm().enviarAoJogo({ punicaoId: punicao._id, guildId: '904', staff: staffA });
+  const [ok] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
+  await m.pedidosGm.registrarResultado({ conexao, pedidoId: ok.id, dados: { status: 'aplicada', codigo: 'OK', nome: '', organizacao: '', conta: 0 }, agora: (t += 1000) });
+  assert.ok((await timeout('31')).reenviarApos, 'voltou a reenviar');
+});
 test('/desbanir: só denúncia aplicada pelo bot; pedido "desbanir" para cada banido; resultado não entra no histórico', async () => {
   const { conexao, segredo } = await guildGm('899');
   const Denuncia = require('../models/Denuncia');

@@ -8,7 +8,7 @@ const PontePunicao = require('../../models/PontePunicao');
 const PonteConexaoGm = require('../../models/PonteConexaoGm');
 const PonteServidor = require('../../models/PonteServidor');
 const PonteUso = require('../../models/PonteUso');
-const { marcarIncertos, reenviarSozinho, registrarAplicada, fecharPunicaoSePronta } = require('./pedidosGm');
+const { marcarIncertos, reenviarSozinho, gamemodeSemResponder, registrarAplicada, fecharPunicaoSePronta } = require('./pedidosGm');
 const { atualizarMensagemGm, canalDoRelatorio, descreverPunicao } = require('./discordGm');
 const { nomeParaGamemode } = require('./protocoloGm');
 const { LIMITES_GM_PADRAO } = require('./constantes');
@@ -90,6 +90,12 @@ async function verificarIncertos(client, agora = Date.now()) {
   const esperando = await PontePedidoGm.find({ status: 'incerto', reenviarApos: { $ne: null, $lte: new Date(agora) } }).limit(50).lean();
   // Prazo vencido sem resposta: a primeira tentativa vai de novo sozinha.
   for (const pedido of [...esperando, ...marcados]) {
+    // A gamemode passou a só devolver TIMEOUT enquanto este esperava: não reenvia, vai para o aviso de incerto.
+    if (await gamemodeSemResponder(pedido.conexaoId).catch(() => false)) {
+      await PontePedidoGm.updateOne({ _id: pedido._id, status: 'incerto' }, { $set: { reenviarApos: null } });
+      log.warn(`Pedido ${pedido._id}: reenvio automático segurado (a gamemode está só devolvendo TIMEOUT). Confira no jogo e use os botões do aviso de pedido incerto.`);
+      continue;
+    }
     const novo = await reenviarSozinho(pedido, agora).catch(() => null);
     if (novo) {
       log.warn(`Pedido ${pedido._id} sem resposta da gamemode no prazo: reenviado sozinho (pedido novo ${novo._id}).`);

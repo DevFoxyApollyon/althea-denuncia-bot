@@ -6,6 +6,11 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.3.1] - 2026-12-10
+### 🔧 Correções
+- **Reenvio automático segurado quando a gamemode só devolve TIMEOUT:** depois de 3 `TIMEOUT_GAMEMODE` seguidos na mesma gamemode (ela busca o pedido, mas nunca chama `Althea_Concluir`), o bot para de reenviar sozinho. Se a gamemode aplica e só não responde, cada reenvio punia de novo (ban somado e aviso em dobro). Os pedidos ficam incertos e vão para o aviso com os botões **Foi aplicada** e **Não foi aplicada, reenviar**. Os que já esperavam o reenvio também param. O reenvio volta sozinho na primeira resposta que não for TIMEOUT; pausa e limite por hora não contam.
+- package.json e README com a versão certa (a 4.3.0 tinha ficado como 4.2.6).
+
 ## [4.3.0] - 2026-12-09
 ### ✨ Novidades
 - **Ban com o motivo certo quando a conta já está banida:** se a conta tem um ban do bot ainda valendo, o bot desbane (sem tirar avisos) e bane de novo com os dias que faltavam + os novos e o motivo novo, em vez de pedir para a gamemode somar (que mantinha o motivo antigo). Se o desban falhar, o ban sai como antes, somando. Bans que a staff deu direto no jogo o bot não conhece: nesses, continua somando.
