@@ -798,6 +798,7 @@ test('resultado da gamemode edita o embed da punição', async () => {
 // ---------- Etapa 4: incertos e alertas ----------
 
 const incertosGm = () => require('../services/ponteSamp/incertosGm');
+const pedidosGm = () => require('../services/ponteSamp/pedidosGm');
 
 // Discord falso com canal (envia/edita) e DM do dono.
 function discordComDm() {
@@ -871,7 +872,18 @@ test('incerto: "foi aplicada" fecha a punição; "reenviar" cria a rodada seguin
   assert.match((await incertosGm().resolverIncerto({ client, pedidoId: b.id, guildId: '999', staff: staffA, aplicada: true })).erro, /não está mais incerto/, 'outra guild não resolve');
   assert.equal((await m.PontePunicao.findById(punicao._id).lean()).status, 'executando', 'o outro alvo segue incerto');
 
-  const reenvio = await incertosGm().resolverIncerto({ client, pedidoId: b.id, guildId: '871', staff: staffA, aplicada: false });
+  // Reenviar logo depois do erro: trava (a gamemode lenta ainda pode responder).
+  assert.match((await incertosGm().resolverIncerto({ client, pedidoId: b.id, guildId: '871', staff: staffA, aplicada: false })).erro, /libera às/);
+  // Depois da espera: consulta a conta antes; sem a punição na conta, reenvia como a staff pediu.
+  const depois = Date.now() + incertosGm().ESPERA_REENVIO_MANUAL_MS + 60 * 1000;
+  const pedindo = await incertosGm().resolverIncerto({ client, pedidoId: b.id, guildId: '871', staff: staffA, aplicada: false, agora: depois });
+  assert.equal(pedindo.consultando, true);
+  assert.equal(pedindo.consulta.conta, 2);
+  assert.match((await incertosGm().resolverIncerto({ client, pedidoId: b.id, guildId: '871', staff: staffA, aplicada: false, agora: depois })).erro, /consulta da conta 2 em andamento/);
+  const [consultaB] = (await chamar(conexao, segredo, '/pedidos')).corpo.pedidos;
+  assert.equal(consultaB.tipo, 'consultar');
+  await chamar(conexao, segredo, `/resultados/${consultaB.id}`, { metodo: 'POST', corpo: resultado('aplicada', 'OK', { banido: 0, preso: 0, avisos: 0 }) });
+  const reenvio = { novo: await m.PontePedidoGm.findOne({ punicaoId: punicao._id, rodada: 2 }).lean() };
   assert.equal(reenvio.novo.rodada, 2);
   assert.equal(reenvio.novo.status, 'aprovado');
   assert.equal(reenvio.novo.confirmadoPor[0].id, staffA.id);
@@ -1580,10 +1592,18 @@ test('embed travado com incerto: "Foi aplicada" e "Tentar novamente" (gamemode o
   const [pedido] = (await chamar(g2.conexao, g2.segredo, '/pedidos')).corpo.pedidos;
   await chamar(g2.conexao, g2.segredo, `/resultados/${pedido.id}`, { metodo: 'POST', corpo: resultado('erro', 'TIMEOUT_GAMEMODE') });
 
-  const denovo = await incertosGm().resolverIncertosDaPunicao({ client, punicaoId: p2._id, guildId: '873', staff: staffA, aplicada: false });
+  assert.match((await incertosGm().resolverIncertosDaPunicao({ client, punicaoId: p2._id, guildId: '873', staff: staffA, aplicada: false })).erro, /libera às/);
+  const depois = Date.now() + incertosGm().ESPERA_REENVIO_MANUAL_MS + 60 * 1000;
+  const denovo = await incertosGm().resolverIncertosDaPunicao({ client, punicaoId: p2._id, guildId: '873', staff: staffA, aplicada: false, agora: depois });
   assert.equal(denovo.destino, 'gamemode');
+  assert.equal(denovo.consultando, 1, 'consulta a conta antes de reenviar');
   assert.equal((await m.PontePunicao.findById(p2._id).lean()).status, 'executando');
-  assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: p2._id, status: 'aprovado' }), 1, 'pedido novo para a gamemode');
+  const [consulta] = (await chamar(g2.conexao, g2.segredo, '/pedidos')).corpo.pedidos;
+  assert.equal(consulta.tipo, 'consultar');
+  // Conta já banida: a gamemode aplicou e só não respondeu. Fica aplicada, sem pedido novo.
+  await chamar(g2.conexao, g2.segredo, `/resultados/${consulta.id}`, { metodo: 'POST', corpo: resultado('aplicada', 'OK', { banido: 1, preso: 0, avisos: 1 }) });
+  assert.equal(await m.PontePedidoGm.countDocuments({ punicaoId: p2._id, status: 'aprovado' }), 0, 'nada reenviado');
+  assert.equal((await m.PontePunicao.findById(p2._id).lean()).status, 'aplicada');
 });
 
 test('/admin status ao vivo: gamemode online, fila, incertos e última aplicada por servidor', async () => {
@@ -2620,4 +2640,34 @@ test('troca de motivo: corrigir pelo painel um ban somado com o motivo antigo', 
   await m.PontePedidoGm.updateOne({ _id: novo.esperaPedidoId }, { $set: { status: 'incerto' } });
   await liberarEsperasVencidas();
   assert.equal((await m.PontePedidoGm.findById(novo._id).lean()).status, 'cancelado');
+});
+
+test('gamemode lenta: o prazo da include define a espera do bot e a resposta atrasada fecha o incerto', async () => {
+  const { conexao, segredo } = await guildGm('908');
+  await punicaoComPedidos('908', 3);
+  const lease = (p) => Math.round((new Date(p.leaseAte) - new Date(p.entregueEm)) / 1000);
+
+  // Include antiga (sem prazo): 240 s.
+  const [a] = (await chamar(conexao, segredo, '/pedidos', { query: 'limite=1' })).corpo.pedidos;
+  assert.equal(lease(await m.PontePedidoGm.findById(a.id).lean()), 240);
+  // Include 1.0.3 com ALTHEA_TIMEOUT_GAMEMODE_S 600: o bot espera 660 s.
+  const [b] = (await chamar(conexao, segredo, '/pedidos', { query: 'limite=1&prazo=600' })).corpo.pedidos;
+  const pedidoB = await m.PontePedidoGm.findById(b.id).lean();
+  assert.equal(lease(pedidoB), 660);
+  assert.equal(pedidoB.leaseS, 660);
+  assert.equal((await m.PonteConexaoGm.findById(conexao._id).lean()).prazoGamemodeS, 600);
+  // Prazo fora dos limites é ignorado.
+  const [c] = (await chamar(conexao, segredo, '/pedidos', { query: 'limite=1&prazo=5' })).corpo.pedidos;
+  assert.equal(lease(await m.PontePedidoGm.findById(c.id).lean()), 240);
+
+  // O botão de reenviar fica travado até o prazo do bot + 5 min (pelo menos 10 min).
+  const liberado = incertosGm().reenvioLiberadoEm(pedidoB) - new Date(pedidoB.entregueEm).getTime();
+  assert.equal(liberado, (660 + 300) * 1000);
+
+  // TIMEOUT e depois a resposta: aplicada, marcada como atrasada.
+  await m.PontePedidoGm.updateOne({ _id: a.id }, { $set: { reenvioAutomatico: true } });
+  await chamar(conexao, segredo, `/resultados/${a.id}`, { metodo: 'POST', corpo: resultado('erro', 'TIMEOUT_GAMEMODE') });
+  const r = await pedidosGm().registrarResultado({ conexao, pedidoId: a.id, dados: pedidosGm().lerResultado(JSON.parse(resultado('aplicada', 'OK'))) });
+  assert.equal(r.atrasada, true);
+  assert.equal(r.pedido.status, 'aplicada');
 });

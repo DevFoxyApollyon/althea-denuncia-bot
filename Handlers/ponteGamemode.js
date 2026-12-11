@@ -263,7 +263,9 @@ async function handleIncertoGm(interaction) {
       return { erro: 'Não foi possível registrar. Tente de novo.' };
     });
   await interaction.editReply({
-    content: r.erro ? `❌ ${r.erro}` : aplicada ? '✅ Registrado como aplicado.' : '🔁 Pedido reenviado para a gamemode.'
+    content: r.erro ? `❌ ${r.erro}` : aplicada ? '✅ Registrado como aplicado.'
+      : r.consultando ? `🔎 Consultando a conta ${r.pedido.conta} no jogo antes de reenviar. Se ela já estiver punida, fica como aplicada; se não, o pedido vai de novo.`
+        : '🔁 Pedido reenviado para a gamemode.'
   }).catch(() => {});
 }
 
@@ -281,7 +283,8 @@ async function handleIncertoDaPunicaoGm(interaction) {
   let texto;
   if (r.erro) texto = `❌ ${r.erro}`;
   else if (aplicada) texto = '✅ Registrado como aplicado.';
-  else texto = '🔁 Enviada de novo para a gamemode.';
+  else if (r.consultando && !r.resolvidos) texto = `🔎 Consultando ${r.consultando} conta(s) no jogo antes de reenviar. A que já estiver punida fica como aplicada; as outras vão de novo.`;
+  else texto = `🔁 Enviada de novo para a gamemode${r.consultando ? ` (${r.consultando} conta(s) em consulta antes)` : ''}.`;
   await interaction.editReply({ content: texto }).catch(() => {});
 }
 

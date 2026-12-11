@@ -42,11 +42,15 @@ const pontePedidoGmSchema = new mongoose.Schema({
   // consultaPedidoId: no pedido original; verificaPedidoId: na consulta, o pedido que ela confere.
   consultaPedidoId: { type: mongoose.Schema.Types.ObjectId, default: null },
   verificaPedidoId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  // Reenvio pedido pela staff (botão): quem pediu. A consulta da conta decide se reenvia.
+  reenvioPedidoPor: { type: { id: String, nome: String, em: Date }, default: null },
   // Quando a gamemode respondeu e quantos segundos levou desde a entrega.
   respondidoEm: { type: Date, default: null },
   segundosResposta: { type: Number, default: null },
   // Entregue sem resposta depois disso vira "incerto".
   leaseAte: { type: Date, default: null },
+  // Prazo (s) que o bot deu à gamemode nesta entrega (o da include + 60 s de folga).
+  leaseS: { type: Number, default: null },
   entregas: { type: Number, default: 0 },
   devolucoes: { type: Number, default: 0 },
   resultado: {

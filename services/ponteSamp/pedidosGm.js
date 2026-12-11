@@ -11,6 +11,15 @@ const { avisarAplicadas } = require('./avisoOrganizacao');
 
 // Tem que passar do ALTHEA_TIMEOUT_GAMEMODE_S da include (180 s) com folga para o envio do resultado.
 const LEASE_S = 240;
+// A include 1.0.3 informa o prazo dela na busca (gamemode lenta sobe para 600 s): o bot espera
+// esse prazo + 60 s. Sem o prazo (include antiga), 240 s.
+const FOLGA_LEASE_S = 60;
+const PRAZO_GM_MIN_S = 30;
+const PRAZO_GM_MAX_S = 1800;
+const leaseDaConexao = (conexao) => {
+  const prazo = Number(conexao?.prazoGamemodeS) || 0;
+  return prazo >= PRAZO_GM_MIN_S ? Math.min(PRAZO_GM_MAX_S, prazo) + FOLGA_LEASE_S : LEASE_S;
+};
 const MAX_DEVOLUCOES = 5;
 // Sem volta: o pedido já tem resposta (ou foi encerrado pela staff).
 const STATUS_FINAIS = ['aplicada', 'simulada', 'recusada', 'erro', 'cancelado'];
@@ -113,12 +122,13 @@ const paraProtocolo = (p) => ({
 // ao mesmo tempo nunca levam o mesmo), e devolve cada um com o selo.
 async function entregarPedidos({ conexao, segredo, limite, agora = Date.now() }) {
   const emitidoEm = segundos(agora);
+  const leaseS = leaseDaConexao(conexao);
   const entregues = [];
   while (entregues.length < limite) {
     const pedido = await PontePedidoGm.findOneAndUpdate(
       { guildId: conexao.guildId, status: 'aprovado' },
       {
-        $set: { status: 'entregue', conexaoId: conexao._id, entregueEm: new Date(agora), leaseAte: new Date(agora + LEASE_S * 1000), emitidoEm },
+        $set: { status: 'entregue', conexaoId: conexao._id, entregueEm: new Date(agora), leaseAte: new Date(agora + leaseS * 1000), leaseS, emitidoEm },
         $inc: { entregas: 1 }
       },
       { sort: { criadoEm: 1 }, returnDocument: 'after' }
@@ -367,7 +377,9 @@ async function registrarResultado({ client = null, conexao, pedidoId, dados, ago
   }
 
   const alerta = dados.codigo === 'SELO_INVALIDO' ? 'selo' : (devolvida && pedido.status === 'erro' ? 'devolucoes' : null);
-  return { http: 200, pedido, novo: true, alerta, reenvio, segurado };
+  // Resposta que chegou depois do TIMEOUT: a gamemode está lenta, não quebrada.
+  const atrasada = atual.status === 'incerto' && pedido.status !== 'incerto';
+  return { http: 200, pedido, novo: true, alerta, reenvio, segurado, atrasada };
 }
 
 // Punições antigas paradas com a conta já banida (JA_BANIDO, antes de contar como aplicado):
@@ -402,6 +414,9 @@ async function fecharBansJaSetados(client) {
 
 module.exports = {
   LEASE_S,
+  PRAZO_GM_MIN_S,
+  PRAZO_GM_MAX_S,
+  leaseDaConexao,
   fecharBansJaSetados,
   MAX_DEVOLUCOES,
   STATUS_FINAIS,

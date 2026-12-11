@@ -26,6 +26,16 @@ const VERIFICAR_MS = 30 * 1000;
 // Consulta da conta antes de reenviar: quanto tempo espera a gamemode responder a consulta.
 const ESPERA_CONSULTA_MS = 5 * 60 * 1000;
 const ALTHEA_CONSULTA = { id: 'althea', nome: 'Althea (consulta da conta)' };
+// Reenvio pelo botão: gamemode lenta ainda pode responder depois do TIMEOUT. O botão só reenvia
+// 10 min depois da entrega (ou o prazo do bot + 5 min, se for maior).
+const ESPERA_REENVIO_MANUAL_MS = 10 * 60 * 1000;
+const TIPOS_COM_CONSULTA = ['ban', 'cadeia'];
+const reenvioLiberadoEm = (pedido) => {
+  if (!pedido?.entregueEm) return 0;
+  const prazoMs = (Number(pedido.leaseS) || 240) * 1000 + 5 * 60 * 1000;
+  return new Date(pedido.entregueEm).getTime() + Math.max(ESPERA_REENVIO_MANUAL_MS, prazoMs);
+};
+const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 
 
 function mensagemDoIncerto(pedido, punicao, resolvido = null) {
@@ -35,8 +45,9 @@ function mensagemDoIncerto(pedido, punicao, resolvido = null) {
     .setDescription([
       `Não dá para saber se a gamemode aplicou **${descreverPunicao(pedido)}** em \`${pedido.conta || pedido.nick}\` (${pedido.motivo}).`,
       pedido.codigo ? `Último código: \`${pedido.codigo}\`.` : 'A gamemode buscou o pedido e não respondeu a tempo.',
-      pedido.codigo === 'TIMEOUT_GAMEMODE' ? '-# A gamemode recebeu o pedido, mas não chamou `Althea_Concluir` em 180 s. Se todos dão este erro, o problema está no código da gamemode.' : '',
+      pedido.codigo === 'TIMEOUT_GAMEMODE' ? '-# A gamemode recebeu o pedido e não chamou `Althea_Concluir` no prazo. Ela pode estar só lenta: se a resposta chegar depois, este aviso se resolve sozinho. Se nenhum se resolve, o problema está no código da gamemode.' : '',
       'Confira no jogo e escolha abaixo. Nada é reenviado sozinho.',
+      `-# O reenvio só libera às ${hora(reenvioLiberadoEm(pedido) || Date.now())} e consulta a conta antes: se ela já estiver punida, fica como aplicada.`,
       punicao?.msgDiscord?.link ? `🔗 [Abrir denúncia](${punicao.msgDiscord.link})` : '',
       resolvido ? `\n${resolvido}` : ''
     ].filter(Boolean).join('\n'))
@@ -128,8 +139,13 @@ async function decidirDepoisDaConsulta({ client = null, consulta, agora = Date.n
   if (!original) return null;
   const r = consulta.resultado || {};
   const respondeu = ['aplicada', 'simulada'].includes(consulta.status) && typeof r.banido === 'boolean';
+  const pelaStaff = original.reenvioPedidoPor;
   if (!respondeu) {
     await PontePedidoGm.updateOne({ _id: original._id, status: 'incerto' }, { $set: { reenviarApos: null } });
+    if (pelaStaff) {
+      log.warn(`Pedido ${original._id}: a consulta da conta ${original.conta} (reenvio pedido por ${pelaStaff.nome}) não deu resposta (${consulta.codigo || consulta.status}). Não reenviou: um novo clique em reenviar manda sem consulta.`);
+      return { decisao: 'conferir' };
+    }
     log.warn(`Pedido ${original._id}: a consulta da conta ${original.conta} não deu resposta (${consulta.codigo || consulta.status}). Não reenvia: confira no jogo e use os botões do aviso de pedido incerto.`);
     return { decisao: 'conferir' };
   }
@@ -139,6 +155,12 @@ async function decidirDepoisDaConsulta({ client = null, consulta, agora = Date.n
     if (feito.erro) return null;
     log.warn(`Pedido ${original._id}: a consulta mostra a conta ${original.conta} ${original.tipo === 'cadeia' ? 'presa' : 'banida'} (${r.avisos ?? '?'} aviso(s)). Registrado como aplicado, sem reenviar.`);
     return { decisao: 'aplicada' };
+  }
+  if (pelaStaff) {
+    const feito = await resolverIncerto({ client, pedidoId: original._id, guildId: original.guildId, staff: pelaStaff, aplicada: false, forcar: true, agora });
+    if (feito.erro || !feito.novo) return null;
+    log.warn(`Pedido ${original._id}: a consulta mostra a conta ${original.conta} sem ${original.tipo === 'cadeia' ? 'cadeia' : 'ban'}. Reenviado como pediu ${pelaStaff.nome} (pedido novo ${feito.novo._id}).`);
+    return { decisao: 'reenviado', novo: feito.novo };
   }
   const novo = await reenviarSozinho(original, agora).catch(() => null);
   if (!novo) return null;
@@ -155,6 +177,13 @@ async function verificarIncertos(client, agora = Date.now()) {
   const esperando = await PontePedidoGm.find({ status: 'incerto', reenviarApos: { $ne: null, $lte: new Date(agora) } }).limit(50).lean();
   // Prazo vencido sem resposta: a primeira tentativa vai de novo sozinha.
   for (const pedido of [...esperando, ...marcados]) {
+    // Reenvio pedido pela staff cuja consulta não voltou: não reenvia; um novo clique reenvia sem consulta.
+    if (pedido.reenvioPedidoPor && pedido.consultaPedidoId) {
+      await PontePedidoGm.updateOne({ _id: pedido.consultaPedidoId, status: 'aprovado' }, { $set: { status: 'cancelado' } }).catch(() => {});
+      await PontePedidoGm.updateOne({ _id: pedido._id, status: 'incerto' }, { $set: { reenviarApos: null } });
+      log.warn(`Pedido ${pedido._id}: a consulta da conta ${pedido.conta} (reenvio pedido por ${pedido.reenvioPedidoPor.nome}) não voltou da gamemode. Não reenviou: um novo clique em reenviar manda sem consulta.`);
+      continue;
+    }
     // A gamemode passou a só devolver TIMEOUT enquanto este esperava: não reenvia, vai para o aviso de incerto.
     if (await gamemodeSemResponder(pedido.conexaoId).catch(() => false)) {
       await PontePedidoGm.updateOne({ _id: pedido._id, status: 'incerto' }, { $set: { reenviarApos: null } });
@@ -221,8 +250,36 @@ async function apagarAvisosDeIncerto(client, punicaoId) {
 }
 
 // Botões do Log Admin. aplicada=true: "Foi aplicada"; false: "Não foi aplicada, reenviar".
-async function resolverIncerto({ client = null, pedidoId, guildId, staff, aplicada, agora = Date.now() }) {
+// Reenviar (sem forcar): espera a resposta atrasada (reenvioLiberadoEm) e, para ban/cadeia com ID,
+// consulta a conta antes. Devolve { consultando: true } e decidirDepoisDaConsulta termina.
+async function resolverIncerto({ client = null, pedidoId, guildId, staff, aplicada, forcar = false, agora = Date.now() }) {
   const resolvidoPor = { id: String(staff.id), nome: String(staff.nome || '').slice(0, 64), em: new Date(agora) };
+  if (!aplicada && !forcar) {
+    const atual = await PontePedidoGm.findOne({ _id: pedidoId, guildId: String(guildId), status: 'incerto' }).lean();
+    if (!atual) return { erro: 'Este pedido não está mais incerto (a gamemode respondeu ou alguém já resolveu).' };
+    const liberado = reenvioLiberadoEm(atual);
+    if (agora < liberado) {
+      return { erro: `A gamemode pode estar só lenta e a resposta ainda pode chegar. O reenvio libera às ${hora(liberado)}. Se já conferiu no jogo e a punição está lá, use "Foi aplicada".` };
+    }
+    if (TIPOS_COM_CONSULTA.includes(atual.tipo) && atual.conta > 0) {
+      const consulta = atual.consultaPedidoId ? await PontePedidoGm.findById(atual.consultaPedidoId, { status: 1 }).lean() : null;
+      if (consulta && ['aprovado', 'entregue'].includes(consulta.status)) {
+        return { erro: `Já tem uma consulta da conta ${atual.conta} em andamento${atual.reenvioPedidoPor ? ` (pedida por ${atual.reenvioPedidoPor.nome})` : ''}. Espere a resposta da gamemode.` };
+      }
+      if (!atual.consultaPedidoId) {
+        const nova = await criarConsultaDoPedido(atual, agora);
+        if (!nova) return { erro: 'Alguém já está resolvendo este pedido.' };
+        await PontePedidoGm.updateOne({ _id: atual._id }, { $set: { reenvioPedidoPor: resolvidoPor } });
+        await PonteUso.create({
+          guildId: atual.guildId, acao: 'gm_incerto_consultar', punicaoId: atual.punicaoId,
+          detalhes: { pedidoId: String(atual._id), consultaId: String(nova._id), por: resolvidoPor.id, nome: resolvidoPor.nome }
+        }).catch(() => {});
+        log.warn(`Pedido ${atual._id}: ${resolvidoPor.nome} pediu reenvio; consultando a conta ${atual.conta} antes (consulta ${nova._id}).`);
+        return { ok: true, consultando: true, pedido: atual, consulta: nova };
+      }
+      // A consulta já rodou e não decidiu (sem resposta): reenvia como pedido.
+    }
+  }
   const pedido = await PontePedidoGm.findOneAndUpdate(
     { _id: pedidoId, guildId: String(guildId), status: 'incerto' },
     { $set: { status: aplicada ? 'aplicada' : 'cancelado', resolvidoPor } },
@@ -284,11 +341,23 @@ async function resolverIncertosDaPunicao({ client = null, punicaoId, guildId, st
   if (!incertos.length) return { erro: 'Esta punição não tem pedido esperando confirmação (a gamemode respondeu ou alguém já resolveu).' };
 
   let resolvidos = 0;
+  let consultando = 0;
+  let primeiroErro = null;
   for (const { _id } of incertos) {
     const r = await resolverIncerto({ client, pedidoId: _id, guildId, staff, aplicada, agora });
-    if (r.ok) resolvidos += 1;
+    if (r.consultando) consultando += 1;
+    else if (r.ok) resolvidos += 1;
+    else primeiroErro ||= r.erro;
   }
-  return resolvidos ? { ok: true, resolvidos, destino: aplicada ? null : 'gamemode' } : { erro: 'Alguém já resolveu estes pedidos.' };
+  if (!resolvidos && !consultando) return { erro: primeiroErro || 'Alguém já resolveu estes pedidos.' };
+  return { ok: true, resolvidos, consultando, destino: aplicada ? null : 'gamemode' };
+}
+
+// Resposta da gamemode que chegou depois do TIMEOUT: o aviso de incerto daquele pedido fecha.
+async function fecharAvisoAtrasado(client, pedido) {
+  if (!pedido?.mensagemIncerto?.msgId && !pedido?.mensagemIncertoRelatorio?.msgId) return;
+  const punicao = await PontePunicao.findById(pedido.punicaoId).lean().catch(() => null);
+  await fecharAviso(client, pedido, punicao, `✅ A gamemode respondeu depois do prazo: **${pedido.status}** (\`${pedido.codigo}\`). Nada a fazer.`);
 }
 
 function iniciarJobGamemode(client) {
@@ -307,6 +376,9 @@ module.exports = {
   verificarIncertos,
   decidirDepoisDaConsulta,
   ESPERA_CONSULTA_MS,
+  ESPERA_REENVIO_MANUAL_MS,
+  reenvioLiberadoEm,
+  fecharAvisoAtrasado,
   resolverIncerto,
   iniciarJobGamemode
 };

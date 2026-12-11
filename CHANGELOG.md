@@ -6,6 +6,17 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.6.0] - 2026-12-10
+### ✨ Novidades
+- **Gamemode lenta deixa de virar incerto à toa:** a include 1.0.3 manda o `ALTHEA_TIMEOUT_GAMEMODE_S` dela em cada busca (`prazo`), e o bot espera esse prazo + 60 s antes de dar o pedido como incerto (sem o prazo, 240 s, como antes). Para a BRASIL ROLEPLAY 3, que aplica depois dos 180 s: `ALTHEA_TIMEOUT_GAMEMODE_S (600)` e `ALTHEA_LOTE (3)`.
+- **Reenvio pelo botão consulta a conta antes:** **Tentar novamente** e **Não foi aplicada, reenviar** perguntam à gamemode como a conta está (ban e cadeia com ID). Já punida = fica como aplicada, sem pedido novo; sem a punição = reenvia em nome de quem clicou. Consulta sem resposta = não reenvia; um novo clique reenvia sem consultar.
+- **Botão de reenviar travado enquanto a resposta atrasada pode chegar:** 10 min depois da entrega (ou o prazo do bot + 5 min, se for maior). O aviso mostra a hora em que libera; **Foi aplicada** continua livre.
+- **Resposta atrasada:** quando a gamemode responde um pedido já incerto, o aviso de incerto dele fecha sozinho ("respondeu depois do prazo") e o log diz que a gamemode está lenta, com o que ajustar.
+- Include 1.0.3 (`althea_gamemode_v1.0.3.zip`): manda o `prazo`, avisa no log quando a resposta chega depois do TIMEOUT e não conta resposta atrasada para o `ALERTA` dos 3 TIMEOUTs.
+
+### 🔧 Correções
+- O aviso de incerto não diz mais que o problema é o código da gamemode quando ela só está lenta.
+
 ## [4.5.0] - 2026-12-10
 ### ✨ Novidades
 - **Consulta antes de reenviar:** quando a gamemode não responde um ban ou cadeia (TIMEOUT ou prazo vencido), o bot espera 2 min por uma resposta atrasada e depois **pergunta à gamemode como a conta está** (pedido `consultar`, o mesmo do `/desbanir` pelo ID). Conta banida (ou presa, na cadeia) = a gamemode aplicou e só não respondeu: fica como aplicada, sem punir de novo. Conta sem a punição = reenvia uma vez. Consulta recusada, com erro ou sem resposta em 5 min = não reenvia; vai para o aviso de pedido incerto, com os botões. Pedido só com nick (sem ID) continua reenviando como antes.

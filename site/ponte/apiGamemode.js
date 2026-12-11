@@ -10,7 +10,7 @@ const PonteUso = require('../../models/PonteUso');
 const { ponteLigada } = require('../../services/ponteSamp/gestao');
 const { chaveMestraConfigurada, decifrar } = require('../../services/ponteSamp/cifra');
 const { assinaturaConfere } = require('../../services/ponteSamp/protocoloGm');
-const { entregarPedidos, lerResultado, registrarResultado, descreverComando, explicarCodigo, TIMEOUTS_SEGUIDOS_PARA_SEGURAR } = require('../../services/ponteSamp/pedidosGm');
+const { entregarPedidos, lerResultado, registrarResultado, descreverComando, explicarCodigo, TIMEOUTS_SEGUIDOS_PARA_SEGURAR, PRAZO_GM_MIN_S, PRAZO_GM_MAX_S } = require('../../services/ponteSamp/pedidosGm');
 const { atualizarMensagemGm } = require('../../services/ponteSamp/discordGm');
 const { alertarSeloInvalido, alertarIpBloqueado, alertarDevolucoes } = require('../../services/ponteSamp/alertasGm');
 const PontePedidoGm = require('../../models/PontePedidoGm');
@@ -165,15 +165,17 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
 
     const limite = Math.min(20, Math.max(1, Math.floor(Number(req.query.limite)) || 10));
     const pausado = servidor.gm?.pausado === true || conexao.pausada === true;
-    const pedidos = pausado ? [] : await entregarPedidos({ conexao, segredo, limite, agora: agora() });
-
     // "Último contato": a gamemode busca a cada 10 s; só grava quando algo mudou ou a cada
     // 20 s (o painel considera online quem buscou nos últimos 30 s), sem uma escrita por busca.
+    // prazo: o ALTHEA_TIMEOUT_GAMEMODE_S da include (1.0.3 em diante); o bot espera ele + 60 s.
+    const prazo = Math.floor(Number(req.query.prazo));
     const contato = {
       ultimoIp: ip,
       versaoInclude: String(req.query.versao || '').replace(RE_VERSAO, '').slice(0, 20),
-      modoTesteInformado: String(req.query.teste || '') === '1'
+      modoTesteInformado: String(req.query.teste || '') === '1',
+      prazoGamemodeS: prazo >= PRAZO_GM_MIN_S && prazo <= PRAZO_GM_MAX_S ? prazo : 0
     };
+    const pedidos = pausado ? [] : await entregarPedidos({ conexao: { ...conexao, ...contato }, segredo, limite, agora: agora() });
     const mudou = Object.entries(contato).some(([campo, valor]) => conexao[campo] !== valor);
     const ultimo = conexao.ultimoContatoEm ? new Date(conexao.ultimoContatoEm).getTime() : 0;
     if (mudou || pedidos.length || agora() - ultimo >= 20 * 1000) {
@@ -249,6 +251,11 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
       if (r.reenvio) {
         log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: TIMEOUT na primeira tentativa. Esperando 2 min por uma resposta atrasada; sem ela, consulta a conta no jogo e só reenvia se a punição não pegou.`);
       }
+      if (r.atrasada) {
+        require('../../services/ponteSamp/incertosGm').fecharAvisoAtrasado(client, r.pedido).catch(() => {});
+        log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: a resposta (${dados.codigo}) chegou depois do TIMEOUT${segundos === null ? '' : `, ${segundos} s depois da busca`}. A gamemode "${conexao.nome}" está lenta, não quebrada:`
+          + ' na gamemode, suba ALTHEA_TIMEOUT_GAMEMODE_S (ex.: 600) e baixe ALTHEA_LOTE (ex.: 3); com a include 1.0.3 o bot espera o mesmo prazo.');
+      }
       if (r.segurado) {
         log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: a gamemode "${conexao.nome}" teve ${TIMEOUTS_SEGUIDOS_PARA_SEGURAR} TIMEOUTs seguidos. Reenvio automático segurado para não punir em dobro; confira no jogo e use os botões do aviso de pedido incerto. Volta sozinho quando ela responder.`);
       }
@@ -259,7 +266,8 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
           // Include antiga: o limite dela é 60 s (a 1.0.1 espera 180 s).
           + (conexao.versaoInclude && conexao.versaoInclude !== VERSAO_INCLUDE_GM ? ` A gamemode está com a include ${conexao.versaoInclude}${conexao.versaoInclude === '1.0.0' ? ' (limite de 60 s)' : ''}; a atual é a ${VERSAO_INCLUDE_GM}.` : '')
           + ' Causas comuns: o callback da consulta ao banco não roda (forward/public com nome errado), algum caminho (conta não achada, erro) não chama Althea_Concluir,'
-          + ' ou o ID do pedido é guardado cortado. Veja o log do servidor do jogo: as linhas "[Althea]" mostram cada etapa.');
+          + ' ou o ID do pedido é guardado cortado. Veja o log do servidor do jogo: as linhas "[Althea]" mostram cada etapa.'
+          + ' Se a resposta chega depois (pedido incerto que vira aplicado sozinho), a gamemode só está lenta: suba ALTHEA_TIMEOUT_GAMEMODE_S e baixe ALTHEA_LOTE.');
       }
     }
     if (r.alerta === 'selo') {

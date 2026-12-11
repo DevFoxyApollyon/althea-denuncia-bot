@@ -78,9 +78,9 @@ assinatura = hex( HMAC-SHA256( chave = segredo (as 64 letras, como texto), mensa
 
 Base: `https://<SUBDOMAIN>.squareweb.app/ponte/gm/v1`. Esta API é montada **antes** da checagem de Origin do site e é separada de `/ponte/api` (a API dos PCs).
 
-### 4.1 `GET /pedidos?limite=10&versao=1.0.0&teste=0&<auth>`
+### 4.1 `GET /pedidos?limite=10&versao=1.0.3&teste=0&prazo=180&<auth>`
 
-`versao` e `teste` são informativos: aparecem no painel do dono. O `limite` vai de 1 a 20 (padrão 10).
+`versao` e `teste` são informativos: aparecem no painel do dono. O `limite` vai de 1 a 20 (padrão 10). `prazo` (include 1.0.3 em diante) é o `ALTHEA_TIMEOUT_GAMEMODE_S`, de 30 a 1800: o Althea espera esse prazo + 60 s antes de dar o pedido entregue como incerto. Sem ele, espera 240 s.
 
 Resposta 200:
 

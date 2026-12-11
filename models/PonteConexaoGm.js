@@ -24,6 +24,8 @@ const ponteConexaoGmSchema = new mongoose.Schema({
   ultimoContatoEm: { type: Date, default: null },
   ultimoIp: { type: String, default: '' },
   versaoInclude: { type: String, default: '' },
+  // ALTHEA_TIMEOUT_GAMEMODE_S que a include informa na busca (1.0.3 em diante); 0 = não informou (180 s).
+  prazoGamemodeS: { type: Number, default: 0 },
   modoTesteInformado: { type: Boolean, default: null },
   // Quando o bot avisou que a gamemode parou de buscar (null: não está offline). Ver jobs/alertaGamemode.js.
   alertaOfflineEm: { type: Date, default: null },
