@@ -188,3 +188,12 @@ test('ZIP pelo disco: lote com anexo do disco vai para o canal e o arquivo do ZI
     await apagarPasta(pasta);
   }
 });
+
+test('canalSumiu: só "não existe"/"sem acesso" do Discord finaliza sem tópico; queda de rede tenta de novo', () => {
+  const { canalSumiu } = require('../jobs/autoFinalizador');
+  assert.equal(canalSumiu({ code: 10003, status: 404 }), true);
+  assert.equal(canalSumiu({ code: 50001, status: 403 }), true);
+  assert.equal(canalSumiu(Object.assign(new Error('getaddrinfo EAI_AGAIN discord.com'), { code: 'EAI_AGAIN' })), false);
+  assert.equal(canalSumiu({ status: 500 }), false);
+  assert.equal(canalSumiu(new Error('fetch failed')), false);
+});

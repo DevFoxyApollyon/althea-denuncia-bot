@@ -185,6 +185,14 @@ async function comRetry(fn, { tentativas = 3, delayBaseMs = 1000, label = 'opera
     throw ultimoErro;
 }
 
+// O Discord disse que o canal/tópico não existe mais ou que o bot não tem acesso. Qualquer
+// outro erro (rede, DNS como EAI_AGAIN, 5xx, limite) é passageiro: tenta no próximo ciclo.
+function canalSumiu(err) {
+    const codigo = err?.code;
+    const status = err?.status ?? err?.httpStatus;
+    return codigo === 10003 || codigo === 50001 || status === 404 || status === 403;
+}
+
 function isErroEntidadeGrandeDemais(err) {
     const status = err?.status ?? err?.httpStatus ?? err?.code;
     if (status === 413) return true;
@@ -475,16 +483,22 @@ async function finalizarDenunciaNaPasta(client, denuncia, signal, pasta) {
             return false;
         }
 
+        let falhaPassageira = null;
+        const buscar = (id, label) => comRetry(() => client.channels.fetch(id, { cache: false }), { label, meta, isRetryable: e => !canalSumiu(e) })
+            .catch(e => {
+                if (!canalSumiu(e)) falhaPassageira ||= e;
+                log.warn(`Erro ao ${label} após tentativas: ${e.message}`, meta);
+                return null;
+            });
         const [thread, channel] = await Promise.all([
-            denuncia.threadId
-                ? comRetry(() => client.channels.fetch(denuncia.threadId, { cache: false }), { label: 'buscar thread', meta })
-                    .catch(e => { log.warn(`Erro ao buscar thread após tentativas: ${e.message}`, meta); return null; })
-                : Promise.resolve(null),
-            denuncia.channelId
-                ? comRetry(() => client.channels.fetch(denuncia.channelId, { cache: false }), { label: 'buscar canal', meta })
-                    .catch(e => { log.warn(`Erro ao buscar canal após tentativas: ${e.message}`, meta); return null; })
-                : Promise.resolve(null),
+            denuncia.threadId ? buscar(denuncia.threadId, 'buscar thread') : Promise.resolve(null),
+            denuncia.channelId ? buscar(denuncia.channelId, 'buscar canal') : Promise.resolve(null),
         ]);
+        // Rede caiu (ex.: EAI_AGAIN): não finaliza sem exportar; a denúncia volta no próximo ciclo.
+        if (falhaPassageira) {
+            log.warn(`Discord inacessível agora (${falhaPassageira.code || falhaPassageira.message}) — denúncia NÃO finalizada; tenta de novo no próximo ciclo.`, meta);
+            return false;
+        }
 
         if (thread?.isThread?.()) {
             if (thread.archived) {
@@ -1123,4 +1137,4 @@ function iniciarAutoFinalizador(client) {
     return agendar('autoFinalizador', executar, INTERVALO_CICLO_MS, { atrasoInicialMs: 30 * 1000 });
 }
 
-module.exports = { iniciarAutoFinalizador, fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar, registrarFalha, emEspera, ZipBatcher, enviarParteComSplit };
+module.exports = { canalSumiu, iniciarAutoFinalizador, fetchBufferComTimeout, loteDaFila, avatarGuardado, guardarAvatar, registrarFalha, emEspera, ZipBatcher, enviarParteComSplit };

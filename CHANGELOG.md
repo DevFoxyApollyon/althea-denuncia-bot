@@ -6,6 +6,10 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.6.1] - 2026-12-10
+### 🔧 Correções
+- **Finalização automática com o Discord fora do ar:** quando a rede do servidor cai (ex.: `getaddrinfo EAI_AGAIN discord.com`), o AutoFinalizador tratava o tópico como apagado e finalizava a denúncia sem exportar os anexos e sem avisar o denunciante. Agora só finaliza sem o tópico quando o Discord responde que ele não existe ou que o bot não tem acesso (10003, 50001, 404, 403); queda de rede, 5xx e afins deixam a denúncia para o próximo ciclo.
+
 ## [4.6.0] - 2026-12-10
 ### ✨ Novidades
 - **Gamemode lenta deixa de virar incerto à toa:** a include 1.0.3 manda o `ALTHEA_TIMEOUT_GAMEMODE_S` dela em cada busca (`prazo`), e o bot espera esse prazo + 60 s antes de dar o pedido como incerto (sem o prazo, 240 s, como antes). Para a BRASIL ROLEPLAY 3, que aplica depois dos 180 s: `ALTHEA_TIMEOUT_GAMEMODE_S (600)` e `ALTHEA_LOTE (3)`.
