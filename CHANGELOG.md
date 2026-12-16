@@ -6,6 +6,13 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.7.0] - 2026-12-16
+### ✨ Novidades
+- **Troca de ban mostra o motivo anterior e o novo:** quando a conta já tem ban do bot e o bot desbane e bane de novo, o motivo que vai para o jogo junta os dois (ex.: `RUSH + KOS + CL [DC]`), sem repetir motivo e dentro das 60 letras (não cabendo, saem primeiro as partes mais antigas; o motivo novo fica inteiro). A mensagem do Discord mostra "Motivo antes → agora" e o painel da ponte mostra a troca na lista de bans. A correção de ban somado pelo painel também junta os motivos.
+- **Ban permanente troca o motivo:** ban novo permanente numa conta com ban de dias do bot ainda valendo agora desbane e bane permanente com o motivo juntado (antes a gamemode respondia `JA_BANIDO` e ficava o motivo antigo). Conta que já tem ban permanente do bot continua sem troca.
+### 🔧 Correções
+- Se o desban da troca falhar, o ban sai do jeito antigo com o motivo só dele (não o juntado).
+
 ## [4.6.1] - 2026-12-10
 ### 🔧 Correções
 - **Finalização automática com o Discord fora do ar:** quando a rede do servidor cai (ex.: `getaddrinfo EAI_AGAIN discord.com`), o AutoFinalizador tratava o tópico como apagado e finalizava a denúncia sem exportar os anexos e sem avisar o denunciante. Agora só finaliza sem o tópico quando o Discord responde que ele não existe ou que o bot não tem acesso (10003, 50001, 404, 403); queda de rede, 5xx e afins deixam a denúncia para o próximo ciclo.

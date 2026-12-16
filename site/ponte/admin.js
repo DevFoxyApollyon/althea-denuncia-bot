@@ -589,7 +589,7 @@ function criarAdmin({ client, config, log, arquivoEnv }) {
     if (/^\d{5,25}$/.test(String(req.query.guildId || ''))) filtro.guildId = String(req.query.guildId);
     // Os bans de correção (desbane e bane de novo) não entram: são a correção, não o problema.
     filtro.correcao = { $ne: true };
-    const bans = await PontePedidoGm.find(filtro, { guildId: 1, conta: 1, nick: 1, tempo: 1, avisos: 1, motivo: 1, respondidoEm: 1, resultado: 1, aprovadoPor: 1, corrigidoEm: 1, troca: 1 })
+    const bans = await PontePedidoGm.find(filtro, { guildId: 1, conta: 1, nick: 1, tempo: 1, avisos: 1, motivo: 1, motivoAnterior: 1, respondidoEm: 1, resultado: 1, aprovadoPor: 1, corrigidoEm: 1, troca: 1 })
       .sort({ respondidoEm: -1 }).limit(2000).lean();
     // Ban anterior do bot na mesma conta (até 60 dias antes): é onde a soma pode ter deixado o motivo antigo.
     const contas = [...new Set(bans.map(b => b.conta).filter(Boolean))];
@@ -604,7 +604,8 @@ function criarAdmin({ client, config, log, arquivoEnv }) {
         id: String(b._id), corrigidoEm: b.corrigidoEm || null, troca: !!b.troca,
         em: b.respondidoEm, guildId: b.guildId, guild: nomeGuild(b.guildId), conta: b.conta || '', nick: b.resultado?.nome || b.nick || '',
         dias: b.tempo, avisos: b.avisos, motivo: limpo(b.motivo), aprovadoPor: b.aprovadoPor || '',
-        motivoAnterior: antes ? limpo(antes.motivo) : '', anteriorEm: antes?.respondidoEm || null
+        // Ban da troca guarda o motivo que estava no jogo antes dele.
+        motivoAnterior: b.troca && b.motivoAnterior ? limpo(b.motivoAnterior) : antes ? limpo(antes.motivo) : '', anteriorEm: antes?.respondidoEm || null
       };
     // Ban que já saiu pela troca (desbane e bane com o total) não precisa de correção.
     }).filter(b => req.query.soSomados !== '1' || (b.motivoAnterior && !b.troca));

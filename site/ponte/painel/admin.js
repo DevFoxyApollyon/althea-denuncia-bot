@@ -684,7 +684,7 @@ async function carregarBans() {
     ]);
     const acao = tr.lastElementChild;
     if (b.corrigidoEm) acao.textContent = `✅ corrigido ${data(b.corrigidoEm)}`;
-    else if (b.troca) acao.textContent = '🔁 saiu com o motivo certo';
+    else if (b.troca) acao.textContent = b.motivoAnterior ? `🔁 trocado: ${b.motivoAnterior} → ${b.motivo}` : '🔁 saiu com o motivo certo';
     else if (dono && corrigivel(b)) {
       acao.replaceChildren(el('button', { type: 'button', classe: 'pequeno', onclick: () => corrigirBans([b.id], `Corrigir o ban de ${b.nick || b.conta} no jogo? A conta é desbanida (sem tirar avisos) e banida de novo com os dias que faltam e o motivo "${b.motivo}".`) }, 'Corrigir no jogo'));
     }

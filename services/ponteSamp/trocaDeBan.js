@@ -9,34 +9,65 @@
 //   3. aí sai o ban novo, sem somar, com os dias que faltavam + os dias novos e o motivo novo.
 // Se o desban não der certo, o ban sai como antes (só os dias novos, somando): a punição não
 // se perde. Bans que a staff deu direto no jogo o bot não conhece: nesses, continua somando.
+// O motivo do ban novo junta o anterior com o novo ("RUSH + KOS + CL [DC]"), para o jogo
+// mostrar sempre os dois. Ban novo permanente em conta com ban de dias do bot também troca
+// (desbane e bane permanente); conta que já tem permanente do bot não troca.
 const mongoose = require('mongoose');
 const PontePedidoGm = require('../../models/PontePedidoGm');
+const { SUFIXO_MOTIVO } = require('./constantes');
+const { motivoComSufixo } = require('./validacao');
+const { motivoParaGamemode } = require('./protocoloGm');
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 const MOTIVO_DESBAN = 'Troca de motivo do ban';
 // Desban sem resposta (incerto, gamemode fora) por mais disto: o ban sai do jeito antigo.
 const ESPERA_MAXIMA_MS = 15 * 60 * 1000;
 
+// Partes de um motivo, sem a marca [DC]: "KOS + CL [DC]" vira ["KOS", "CL"].
+function partesDoMotivo(motivo) {
+  const sufixo = new RegExp(`\\s*${SUFIXO_MOTIVO.replace(/[[\]]/g, '\\$&')}\\s*$`, 'i');
+  return String(motivo || '').replace(sufixo, '').split('+').map(t => t.trim()).filter(Boolean);
+}
+
+// Motivo do ban da troca: o anterior + o novo, sem repetir, no formato da gamemode (até 60,
+// com [DC]). Não cabendo, saem primeiro as partes mais antigas do anterior; o novo fica inteiro.
+function juntarMotivos(anterior, novo) {
+  const novas = partesDoMotivo(novo);
+  const vistas = new Set(novas.map(t => t.toUpperCase()));
+  const antigas = partesDoMotivo(anterior).filter(t => {
+    const chave = t.toUpperCase();
+    if (vistas.has(chave)) return false;
+    vistas.add(chave);
+    return true;
+  });
+  const limite = 60 - SUFIXO_MOTIVO.length - 1;
+  while (antigas.length && [...antigas, ...novas].join(' + ').length > limite) antigas.shift();
+  return motivoParaGamemode(motivoComSufixo([...antigas, ...novas].join(' + ') || novo));
+}
+
 // Ban do bot ainda valendo na conta, pelo histórico de pedidos aplicados neste servidor.
-// Devolve null (sem ban ativo do bot) ou { permanente, fim, restanteDias }.
+// Devolve null (sem ban ativo do bot) ou { permanente, fim, restanteDias, motivo } (motivo do
+// último ban do bot, que é o que está no jogo).
 async function banAtivoDoBot({ guildId, conta, agora = Date.now() }) {
   if (!conta) return null;
   const eventos = await PontePedidoGm.find(
     { guildId: String(guildId), conta: Number(conta), status: 'aplicada', tipo: { $in: ['ban', 'desbanir'] }, teste: { $ne: true }, respondidoEm: { $ne: null } },
-    { tipo: 1, tempo: 1, respondidoEm: 1 }
+    { tipo: 1, tempo: 1, motivo: 1, respondidoEm: 1 }
   ).sort({ respondidoEm: 1 }).lean();
   let fim = 0;
   let permanente = false;
+  let motivo = '';
   for (const e of eventos) {
     const em = new Date(e.respondidoEm).getTime();
-    if (e.tipo === 'desbanir') { fim = 0; permanente = false; continue; }
+    if (e.tipo === 'desbanir') { fim = 0; permanente = false; motivo = ''; continue; }
+    motivo = e.motivo || motivo;
     if (Number(e.tempo) === 0) { permanente = true; continue; }
     // Ban com dias: soma ao que ainda valia (é o que a gamemode faz com "somar").
     fim = Math.max(fim, em) + Number(e.tempo) * DIA_MS;
   }
-  if (permanente) return { permanente: true, fim: Infinity, restanteDias: Infinity };
+  if (permanente) return { permanente: true, fim: Infinity, restanteDias: Infinity, motivo };
   if (fim <= agora) return null;
-  return { permanente: false, fim, restanteDias: Math.max(1, Math.round((fim - agora) / DIA_MS)) };
+  return { permanente: false, fim, restanteDias: Math.max(1, Math.round((fim - agora) / DIA_MS)), motivo };
 }
 
 // Pedido de desbanir da troca: só tira o ban (avisos 0) e não vai para o Relatório.
@@ -67,24 +98,29 @@ function pedidoDeDesban(ban, _id) {
 
 // Recebe os pedidos de ban que vão ser criados (enviarAoJogo) e devolve a lista final: para
 // cada ban em conta com ban ativo do bot, um desbanir antes e o ban esperando por ele.
+// Ban novo permanente: sai permanente (sem dias), com o motivo juntado.
 async function prepararTrocas(pedidos, { limites = {}, agora = Date.now() } = {}) {
   const maxDias = Number(limites.maxBanDias) || 90;
   const saida = [];
   for (const p of pedidos) {
-    if (p.tipo !== 'ban' || !p.conta || Number(p.tempo) === 0 || p.teste === true) { saida.push(p); continue; }
+    if (p.tipo !== 'ban' || !p.conta || p.teste === true) { saida.push(p); continue; }
+    const novoPermanente = Number(p.tempo) === 0;
     const ativo = await banAtivoDoBot({ guildId: p.guildId, conta: p.conta, agora }).catch(() => null);
-    // Sem ban do bot, ban permanente (o novo daria "já banido") ou total acima do máximo: como antes.
-    if (!ativo || ativo.permanente || ativo.restanteDias + Number(p.tempo) > maxDias) { saida.push(p); continue; }
+    // Sem ban do bot, conta já com permanente (o novo daria "já banido") ou total acima do máximo: como antes.
+    if (!ativo || ativo.permanente || (!novoPermanente && ativo.restanteDias + Number(p.tempo) > maxDias)) { saida.push(p); continue; }
     const idDesban = new mongoose.Types.ObjectId();
     saida.push(pedidoDeDesban(p, idDesban));
     saida.push({
       ...p,
-      tempo: ativo.restanteDias + Number(p.tempo),
+      tempo: novoPermanente ? 0 : ativo.restanteDias + Number(p.tempo),
       somar: false,
+      motivo: juntarMotivos(ativo.motivo, p.motivo),
+      motivoAnterior: ativo.motivo || '',
       status: 'aguardando',
       troca: true,
       esperaPedidoId: idDesban,
-      seDesbanirFalhar: { tempo: Number(p.tempo), somar: true }
+      // Desban falhou: sai o ban pedido, do jeito antigo (com o motivo só dele).
+      seDesbanirFalhar: { tempo: Number(p.tempo), somar: p.somar !== false, motivo: p.motivo }
     });
   }
   return saida;
@@ -109,7 +145,10 @@ async function liberar(filtro, deuCerto) {
       ? { status: 'aprovado' }
       : ban.correcao
         ? { status: 'cancelado', codigo: 'DESBAN_FALHOU' }
-        : { status: 'aprovado', tempo: ban.seDesbanirFalhar?.tempo ?? ban.tempo, somar: ban.seDesbanirFalhar?.somar ?? true, troca: false };
+        : {
+          status: 'aprovado', tempo: ban.seDesbanirFalhar?.tempo ?? ban.tempo, somar: ban.seDesbanirFalhar?.somar ?? true, troca: false,
+          motivo: ban.seDesbanirFalhar?.motivo || ban.motivo, motivoAnterior: ''
+        };
     const r = await PontePedidoGm.updateOne({ _id: ban._id, status: 'aguardando' }, { $set });
     liberados += r.modifiedCount;
   }
@@ -144,6 +183,11 @@ async function corrigirBanSomado({ pedidoId, staffNome, agora = Date.now() }) {
   if (ativo.permanente) return { erro: 'A conta tem ban permanente: não dá para trocar o motivo pelo bot.' };
   const marcado = await PontePedidoGm.updateOne({ _id: ban._id, corrigidoEm: null }, { $set: { corrigidoEm: new Date(agora) } });
   if (!marcado.modifiedCount) return { erro: 'Este ban já foi corrigido.' };
+  // Motivo que ficou no jogo: o do ban do bot anterior a este (a soma manteve o antigo).
+  const anterior = await PontePedidoGm.findOne(
+    { guildId: ban.guildId, conta: ban.conta, tipo: 'ban', status: 'aplicada', teste: { $ne: true }, respondidoEm: { $lt: ban.respondidoEm } },
+    { motivo: 1 }
+  ).sort({ respondidoEm: -1 }).lean();
   const idDesban = new mongoose.Types.ObjectId();
   const base = {
     denunciaId: ban.denunciaId, guildId: ban.guildId, conta: ban.conta, nick: ban.nick || '',
@@ -154,7 +198,8 @@ async function corrigirBanSomado({ pedidoId, staffNome, agora = Date.now() }) {
     {
       ...base,
       punicaoId: new mongoose.Types.ObjectId(), alvoId: new mongoose.Types.ObjectId(), rodada: 1,
-      tipo: 'ban', tempo: ativo.restanteDias, avisos: 0, somar: false, motivo: ban.motivo,
+      tipo: 'ban', tempo: ativo.restanteDias, avisos: 0, somar: false,
+      motivo: juntarMotivos(anterior?.motivo, ban.motivo), motivoAnterior: anterior?.motivo || '',
       // Se o desban falhar, o ban de correção é cancelado (ver liberar): o do jogo fica como estava.
       status: 'aguardando', troca: true, correcao: true, esperaPedidoId: idDesban
     }
@@ -162,4 +207,4 @@ async function corrigirBanSomado({ pedidoId, staffNome, agora = Date.now() }) {
   return { ok: true, dias: ativo.restanteDias };
 }
 
-module.exports = { banAtivoDoBot, prepararTrocas, liberarDepoisDoDesban, liberarEsperasVencidas, corrigirBanSomado, MOTIVO_DESBAN, DIA_MS };
+module.exports = { banAtivoDoBot, prepararTrocas, juntarMotivos, liberarDepoisDoDesban, liberarEsperasVencidas, corrigirBanSomado, MOTIVO_DESBAN, DIA_MS };

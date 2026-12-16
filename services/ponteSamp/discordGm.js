@@ -125,8 +125,14 @@ function blocoDoAlvo(alvo, indice, pedido, servidor, esperandoEnvio, nicks, jaBa
   if (esperandoEnvio && previa.erro) linhas.push(`⚠️ ${previa.erro.replace(/^[^:]+: /, '')}`);
   if (esperandoEnvio && !alvo.regra && alvo.sugestao) linhas.push(`💡 Você quis dizer **${alvo.sugestao}**? Use o botão **Usar ${alvo.sugestao} e enviar** (ou o Editar, que já abre com ele).`);
   // Ban permanente que a gamemode recusou por já estar banida: só informa, sem a tentativa.
-  // Troca de motivo: o ban sai com os dias que faltavam + os novos, sem somar.
-  if (pedido?.troca && pedido.tipo === 'ban' && !esperandoEnvio) linhas.push('🔁 Conta já tinha ban do bot: desbanida e banida de novo com o total e o motivo novo.');
+  // Troca de motivo: o ban sai com os dias que faltavam + os novos (ou permanente), sem somar,
+  // e com o motivo anterior junto do novo.
+  if (pedido?.troca && pedido.tipo === 'ban' && !esperandoEnvio) {
+    linhas.push(Number(pedido.tempo) === 0
+      ? '🔁 Conta já tinha ban do bot: desbanida e banida permanente com o motivo novo.'
+      : '🔁 Conta já tinha ban do bot: desbanida e banida de novo com o total e o motivo novo.');
+    if (pedido.motivoAnterior) linhas.push(`↪️ Motivo antes: ${pedido.motivoAnterior} → agora: ${pedido.motivo}`);
+  }
   if (jaBanido) linhas.push('🔨 Já está sendo banida');
   else if (pedido) linhas.push(`${esperandoEnvio ? 'Última tentativa: ' : ''}${estadoDoPedido(pedido)}`);
   else if (esperandoEnvio && !previa.erro) linhas.push('⏳ Ainda não enviado');

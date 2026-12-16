@@ -2592,7 +2592,8 @@ test('troca de motivo: enviar ao jogo desbane, espera e bane com o total e o mot
   const ban = await m.PontePedidoGm.findOne({ punicaoId: punicao._id }).lean();
   assert.equal(desban.status, 'aprovado');
   assert.equal(desban.avisos, 0, 'o desban não tira avisos');
-  assert.deepEqual([ban.status, ban.tempo, ban.somar, ban.motivo], ['aguardando', 7, false, 'KOS + CL [DC]'], 'ban espera, com 4 + 3 dias, sem somar');
+  assert.deepEqual([ban.status, ban.tempo, ban.somar, ban.motivo], ['aguardando', 7, false, 'RUSH + KOS + CL [DC]'], 'ban espera, com 4 + 3 dias, sem somar, motivo antes + novo');
+  assert.equal(ban.motivoAnterior, 'RUSH [DC]');
 
   // A gamemode só recebe o desban (o ban ainda espera).
   const { entregarPedidos } = require('../services/ponteSamp/pedidosGm');
@@ -2608,7 +2609,41 @@ test('troca de motivo: enviar ao jogo desbane, espera e bane com o total e o mot
   const desban2 = await m.PontePedidoGm.findOne({ guildId, conta: 88011, tipo: 'desbanir', troca: true }).lean();
   await responder(conexao, desban2, 'recusada', 'RECUSADO');
   const ban2 = await m.PontePedidoGm.findOne({ punicaoId: outra._id }).lean();
-  assert.deepEqual([ban2.status, ban2.tempo, ban2.somar], ['aprovado', 3, true]);
+  assert.deepEqual([ban2.status, ban2.tempo, ban2.somar, ban2.motivo, ban2.motivoAnterior], ['aprovado', 3, true, 'KOS [DC]', '']);
+});
+
+test('troca de motivo: junta o motivo anterior com o novo, sem repetir, até 60 letras', () => {
+  const { juntarMotivos } = require('../services/ponteSamp/trocaDeBan');
+  assert.equal(juntarMotivos('RUSH [DC]', 'KOS + CL [DC]'), 'RUSH + KOS + CL [DC]');
+  assert.equal(juntarMotivos('KOS [DC]', 'KOS + CL [DC]'), 'KOS + CL [DC]', 'não repete');
+  assert.equal(juntarMotivos('', 'MOD [DC]'), 'MOD [DC]');
+  const longo = juntarMotivos('AAAAAAAAAA + BBBBBBBBBB + CCCCCCCCCC + DDDDDDDDDD [DC]', 'KOS + CL [DC]');
+  assert.ok(longo.length <= 60);
+  assert.equal(longo, 'BBBBBBBBBB + CCCCCCCCCC + DDDDDDDDDD + KOS + CL [DC]', 'saem primeiro as partes mais antigas');
+});
+
+test('troca de motivo: ban novo permanente sobre ban de dias do bot desbane e bane permanente; conta já permanente não troca', async () => {
+  const gm = require('../services/ponteSamp/discordGm');
+  const guildId = '100000000000000866';
+  const { conexao } = await guildGm(guildId);
+  await m.PonteServidor.updateOne({ guildId }, { $set: { 'gm.modoTeste': false } });
+  await banAplicado(guildId, 88040, 'RUSH', 5, 1);
+  const punicao = await punicaoAceita(guildId, [{ contaId: '88040', cmd: 'ban', tempo: 0, avisos: 0, motivo: 'HACK', regra: 'HACK' }]);
+  assert.equal((await gm.enviarAoJogo({ punicaoId: punicao._id, guildId, staff: { id: DONO, nome: 'Dono' } })).ok, true);
+  const desban = await m.PontePedidoGm.findOne({ guildId, conta: 88040, tipo: 'desbanir', troca: true }).lean();
+  const ban = await m.PontePedidoGm.findOne({ punicaoId: punicao._id }).lean();
+  assert.ok(desban, 'desbane antes');
+  assert.deepEqual([ban.status, ban.tempo, ban.somar, ban.motivo, ban.motivoAnterior], ['aguardando', 0, false, 'RUSH + HACK [DC]', 'RUSH [DC]']);
+  await responder(conexao, desban, 'aplicada', 'OK');
+  assert.deepEqual([(await m.PontePedidoGm.findById(ban._id).lean()).status, (await m.PontePedidoGm.findById(ban._id).lean()).tempo], ['aprovado', 0]);
+
+  // Conta que já tem permanente do bot: não troca (o novo vai como antes).
+  await banAplicado(guildId, 88041, 'MOD', 0, 2);
+  const outra = await punicaoAceita(guildId, [{ contaId: '88041', cmd: 'ban', tempo: 0, avisos: 0, motivo: 'HACK', regra: 'HACK' }]);
+  await gm.enviarAoJogo({ punicaoId: outra._id, guildId, staff: { id: DONO, nome: 'Dono' } });
+  assert.equal(await m.PontePedidoGm.countDocuments({ guildId, conta: 88041, tipo: 'desbanir' }), 0);
+  const ban2 = await m.PontePedidoGm.findOne({ punicaoId: outra._id }).lean();
+  assert.deepEqual([ban2.status, ban2.troca, ban2.motivo], ['aprovado', false, 'HACK [DC]']);
 });
 
 test('troca de motivo: cancelar antes da gamemode buscar cancela o desban junto', async () => {
@@ -2634,7 +2669,7 @@ test('troca de motivo: corrigir pelo painel um ban somado com o motivo antigo', 
   assert.equal(r.ok, true);
   assert.equal(r.dias, 7, 'faltavam 3 do primeiro (5 - 2) + 4 do somado');
   const novo = await m.PontePedidoGm.findOne({ guildId, conta: 88030, correcao: true }).lean();
-  assert.deepEqual([novo.status, novo.tempo, novo.avisos, novo.somar, novo.motivo], ['aguardando', 7, 0, false, 'KOS + CL [DC]']);
+  assert.deepEqual([novo.status, novo.tempo, novo.avisos, novo.somar, novo.motivo, novo.motivoAnterior], ['aguardando', 7, 0, false, 'RUSH + KOS + CL [DC]', 'RUSH [DC]']);
   assert.match((await corrigirBanSomado({ pedidoId: somado._id, staffNome: 'Dono' })).erro, /já foi corrigido/);
   // Desban da correção que nunca respondeu (15 min): a correção é cancelada, nada muda no jogo.
   await m.PontePedidoGm.updateOne({ _id: novo.esperaPedidoId }, { $set: { status: 'incerto' } });

@@ -85,11 +85,14 @@ const pontePedidoGmSchema = new mongoose.Schema({
   troca: { type: Boolean, default: false },
   // Ban "aguardando": o desbanir que ele espera terminar.
   esperaPedidoId: { type: mongoose.Schema.Types.ObjectId, default: null },
-  // Se o desbanir não der certo, o ban sai como antes: só os dias novos, somando.
+  // Se o desbanir não der certo, o ban sai como antes: só os dias novos, somando, com o motivo só dele.
   seDesbanirFalhar: {
     tempo: { type: Number, default: null },
-    somar: { type: Boolean, default: null }
+    somar: { type: Boolean, default: null },
+    motivo: { type: String, default: '' }
   },
+  // Troca: motivo do ban que estava no jogo antes (o "motivo" deste já junta o anterior com o novo).
+  motivoAnterior: { type: String, default: '' },
   // Ban de correção pelo painel (bans somados com o motivo antigo) e quando um ban foi corrigido.
   correcao: { type: Boolean, default: false },
   corrigidoEm: { type: Date, default: null },
