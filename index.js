@@ -160,6 +160,7 @@ client.once('clientReady', async (readyClient) => {
     iniciarBackupDoBanco(client); // cópia diária do banco principal no secundário (falhou: tenta de novo e avisa)
     iniciarAlertaGamemode(client); // avisa quando a gamemode para de buscar pedidos
     iniciarJobGamemode(client); // ponte com a gamemode: pedido sem resposta vira incerto e vai para o Log Admin
+    require('./services/ponteSamp/eventosGm').iniciarEventosGm(client); // ALTHEA 2.0: efeitos no Discord do que a API em Rust gravou (só com PONTE_GM_RUST_URL)
     require('./utils/saudeBanco').iniciarAlertaBanco(client); // banco fora do ar por mais de 1 min: aviso no Log Admin
     // Memória alta aparece no log; perto do limite do plano, o bot reinicia sozinho de forma
     // limpa (a hospedagem religa) em vez de ser morto sem aviso.

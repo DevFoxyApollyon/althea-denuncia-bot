@@ -81,6 +81,62 @@ function criarMemoriaNonces(agora) {
   };
 }
 
+// O que vem depois de gravar um resultado e depende do Discord: embed da punição, avisos,
+// linhas no console e alertas. A API em Node chama direto; com a API da gamemode em Rust
+// (ALTHEA 2.0), o worker de eventos (services/ponteSamp/eventosGm.js) chama com o mesmo "r".
+// r: { pedido, novo, alerta, reenvio, segurado, atrasada } (ver registrarResultado).
+function efeitosDoResultado({ client, log, conexao, r, dados, agora = Date.now() }) {
+  if (r.novo) {
+    atualizarMensagemGm(client, r.pedido.punicaoId).catch(() => {});
+    // Conta de staff ou admin: a gamemode não pune; o Relatório de punições avisa.
+    if (dados.codigo === 'CONTA_PROTEGIDA') require('../../services/ponteSamp/avisoOrganizacao').avisarContaProtegida(client, r.pedido, dados, conexao.nome).catch(() => {});
+    // Desbanimento (/desbanir): o resultado vai para o Relatório de punições.
+    // O desbanir da troca de motivo (desbane e bane de novo) não é um desbanimento de verdade: não vai para o Relatório.
+    if (['desbanir', 'soltar'].includes(r.pedido.tipo) && r.pedido.status !== 'aprovado' && !r.pedido.troca) require('../../services/ponteSamp/desbanirGm').avisarDesbanimento(client, r.pedido, dados, conexao.nome).catch(() => {});
+    // No console do bot: o que a gamemode respondeu e o porquê.
+    const quem = [`conta ${dados.conta || r.pedido.conta || '?'}`, dados.nome || r.pedido.nick].filter(Boolean).join(' ');
+    // Quanto tempo a gamemode levou entre buscar e responder.
+    const segundos = r.pedido.entregueEm ? Math.round((agora - new Date(r.pedido.entregueEm).getTime()) / 1000) : null;
+    const tempo = segundos === null ? '' : ` em ${segundos} s`;
+    const org = dados.organizacao ? `, organização "${dados.organizacao}"` : '';
+    // Consulta recusada como DADOS_INVALIDOS: a include não conhece o tipo "consultar" (só a 1.0.1 em diante).
+    const porque = r.pedido.tipo === 'consultar' && dados.codigo === 'DADOS_INVALIDOS'
+      ? `a gamemode não conhece a consulta do /desbanir pelo ID${conexao.versaoInclude ? ` (está com a include ${conexao.versaoInclude})` : ''}: precisa da include ${VERSAO_INCLUDE_GM} e da public Althea_Consultar.`
+      : explicarCodigo(dados.codigo);
+    const linha = `[PonteGm] Pedido ${r.pedido._id} (${descreverComando(r.pedido)}, ${quem}${org}): ${dados.status} (${dados.codigo})${tempo} - ${porque}`;
+    // Só o que deu errado aparece no console; aplicada e simulada ficam na auditoria.
+    // Pausada e já banida são normais e enchiam o log (a pausa devolve tudo a cada busca);
+    // limite por hora aparece uma vez por pedido.
+    const repetidoDoLimite = dados.codigo === 'LIMITE_HORA' && !avisarUmaVez(`limite:${r.pedido._id}`);
+    // Pausa longa (PAUSADO por mais de 15 min) vira um aviso só no Log Admin.
+    require('../../jobs/alertaGamemode').registrarRespostaDaGamemode(conexao, dados.codigo);
+    if (!['aplicada', 'simulada'].includes(dados.status) && !CODIGOS_SEM_LOG.includes(dados.codigo) && !repetidoDoLimite && !r.pedido.troca) log?.warn?.(linha);
+    if (r.reenvio) {
+      log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: TIMEOUT na primeira tentativa. Esperando 2 min por uma resposta atrasada; sem ela, consulta a conta no jogo e só reenvia se a punição não pegou.`);
+    }
+    if (r.atrasada) {
+      require('../../services/ponteSamp/incertosGm').fecharAvisoAtrasado(client, r.pedido).catch(() => {});
+      log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: a resposta (${dados.codigo}) chegou depois do TIMEOUT${segundos === null ? '' : `, ${segundos} s depois da busca`}. A gamemode "${conexao.nome}" está lenta, não quebrada:`
+        + ' na gamemode, suba ALTHEA_TIMEOUT_GAMEMODE_S (ex.: 600) e baixe ALTHEA_LOTE (ex.: 3); com a include 1.0.3 o bot espera o mesmo prazo.');
+    }
+    if (r.segurado) {
+      log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: a gamemode "${conexao.nome}" teve ${TIMEOUTS_SEGUIDOS_PARA_SEGURAR} TIMEOUTs seguidos. Reenvio automático segurado para não punir em dobro; confira no jogo e use os botões do aviso de pedido incerto. Volta sozinho quando ela responder.`);
+    }
+    if (dados.codigo === 'TIMEOUT_GAMEMODE') {
+      log?.warn?.(`[PonteGm] Diagnóstico do pedido ${r.pedido._id}: a gamemode "${conexao.nome}" buscou o pedido`
+        + `${r.pedido.entregueEm ? ` às ${new Date(r.pedido.entregueEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : ''}`
+        + `, a função Althea_Aplicar devolveu ALTHEA_AGUARDAR e Althea_Concluir não foi chamado com este ID${segundos === null ? '' : ` em ${segundos} s`}.`
+        // Include antiga: o limite dela é 60 s (a 1.0.1 espera 180 s).
+        + (conexao.versaoInclude && conexao.versaoInclude !== VERSAO_INCLUDE_GM ? ` A gamemode está com a include ${conexao.versaoInclude}${conexao.versaoInclude === '1.0.0' ? ' (limite de 60 s)' : ''}; a atual é a ${VERSAO_INCLUDE_GM}.` : '')
+        + ' Causas comuns: o callback da consulta ao banco não roda (forward/public com nome errado), algum caminho (conta não achada, erro) não chama Althea_Concluir,'
+        + ' ou o ID do pedido é guardado cortado. Veja o log do servidor do jogo: as linhas "[Althea]" mostram cada etapa.'
+        + ' Se a resposta chega depois (pedido incerto que vira aplicado sozinho), a gamemode só está lenta: suba ALTHEA_TIMEOUT_GAMEMODE_S e baixe ALTHEA_LOTE.');
+    }
+  }
+  if (r.alerta === 'selo') alertarSeloInvalido(client, { conexao, pedido: r.pedido }).catch(() => {});
+  if (r.alerta === 'devolucoes') alertarDevolucoes(client, { pedido: r.pedido }).catch(() => {});
+}
+
 function criarApiGamemode({ client = null, log = null, limites = {}, agora = () => Date.now() } = {}) {
   const router = express.Router();
   const buscasPorConexao = criarLimitador(limites.buscas || 20, 60 * 1000);
@@ -224,59 +280,13 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
         nick: dados.nome || r.pedido.nick || '',
         detalhes: { conexaoId: String(conexao._id), pedidoId: String(r.pedido._id), status: dados.status, codigo: dados.codigo }
       });
-      atualizarMensagemGm(client, r.pedido.punicaoId).catch(() => {});
-      // Conta de staff ou admin: a gamemode não pune; o Relatório de punições avisa.
-      if (dados.codigo === 'CONTA_PROTEGIDA') require('../../services/ponteSamp/avisoOrganizacao').avisarContaProtegida(client, r.pedido, dados, conexao.nome).catch(() => {});
-      // Desbanimento (/desbanir): o resultado vai para o Relatório de punições.
-      // O desbanir da troca de motivo (desbane e bane de novo) não é um desbanimento de verdade: não vai para o Relatório.
-      if (['desbanir', 'soltar'].includes(r.pedido.tipo) && r.pedido.status !== 'aprovado' && !r.pedido.troca) require('../../services/ponteSamp/desbanirGm').avisarDesbanimento(client, r.pedido, dados, conexao.nome).catch(() => {});
-      // No console do bot: o que a gamemode respondeu e o porquê.
-      const quem = [`conta ${dados.conta || r.pedido.conta || '?'}`, dados.nome || r.pedido.nick].filter(Boolean).join(' ');
-      // Quanto tempo a gamemode levou entre buscar e responder.
-      const segundos = r.pedido.entregueEm ? Math.round((agora() - new Date(r.pedido.entregueEm).getTime()) / 1000) : null;
-      const tempo = segundos === null ? '' : ` em ${segundos} s`;
-      const org = dados.organizacao ? `, organização "${dados.organizacao}"` : '';
-      // Consulta recusada como DADOS_INVALIDOS: a include não conhece o tipo "consultar" (só a 1.0.1 em diante).
-      const porque = r.pedido.tipo === 'consultar' && dados.codigo === 'DADOS_INVALIDOS'
-        ? `a gamemode não conhece a consulta do /desbanir pelo ID${conexao.versaoInclude ? ` (está com a include ${conexao.versaoInclude})` : ''}: precisa da include ${VERSAO_INCLUDE_GM} e da public Althea_Consultar.`
-        : explicarCodigo(dados.codigo);
-      const linha = `[PonteGm] Pedido ${r.pedido._id} (${descreverComando(r.pedido)}, ${quem}${org}): ${dados.status} (${dados.codigo})${tempo} - ${porque}`;
-      // Só o que deu errado aparece no console; aplicada e simulada ficam na auditoria.
-      // Pausada e já banida são normais e enchiam o log (a pausa devolve tudo a cada busca);
-      // limite por hora aparece uma vez por pedido.
-      const repetidoDoLimite = dados.codigo === 'LIMITE_HORA' && !avisarUmaVez(`limite:${r.pedido._id}`);
-      // Pausa longa (PAUSADO por mais de 15 min) vira um aviso só no Log Admin.
-      require('../../jobs/alertaGamemode').registrarRespostaDaGamemode(conexao, dados.codigo);
-      if (!['aplicada', 'simulada'].includes(dados.status) && !CODIGOS_SEM_LOG.includes(dados.codigo) && !repetidoDoLimite && !r.pedido.troca) log?.warn?.(linha);
-      if (r.reenvio) {
-        log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: TIMEOUT na primeira tentativa. Esperando 2 min por uma resposta atrasada; sem ela, consulta a conta no jogo e só reenvia se a punição não pegou.`);
-      }
-      if (r.atrasada) {
-        require('../../services/ponteSamp/incertosGm').fecharAvisoAtrasado(client, r.pedido).catch(() => {});
-        log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: a resposta (${dados.codigo}) chegou depois do TIMEOUT${segundos === null ? '' : `, ${segundos} s depois da busca`}. A gamemode "${conexao.nome}" está lenta, não quebrada:`
-          + ' na gamemode, suba ALTHEA_TIMEOUT_GAMEMODE_S (ex.: 600) e baixe ALTHEA_LOTE (ex.: 3); com a include 1.0.3 o bot espera o mesmo prazo.');
-      }
-      if (r.segurado) {
-        log?.warn?.(`[PonteGm] Pedido ${r.pedido._id}: a gamemode "${conexao.nome}" teve ${TIMEOUTS_SEGUIDOS_PARA_SEGURAR} TIMEOUTs seguidos. Reenvio automático segurado para não punir em dobro; confira no jogo e use os botões do aviso de pedido incerto. Volta sozinho quando ela responder.`);
-      }
-      if (dados.codigo === 'TIMEOUT_GAMEMODE') {
-        log?.warn?.(`[PonteGm] Diagnóstico do pedido ${r.pedido._id}: a gamemode "${conexao.nome}" buscou o pedido`
-          + `${r.pedido.entregueEm ? ` às ${new Date(r.pedido.entregueEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : ''}`
-          + `, a função Althea_Aplicar devolveu ALTHEA_AGUARDAR e Althea_Concluir não foi chamado com este ID${segundos === null ? '' : ` em ${segundos} s`}.`
-          // Include antiga: o limite dela é 60 s (a 1.0.1 espera 180 s).
-          + (conexao.versaoInclude && conexao.versaoInclude !== VERSAO_INCLUDE_GM ? ` A gamemode está com a include ${conexao.versaoInclude}${conexao.versaoInclude === '1.0.0' ? ' (limite de 60 s)' : ''}; a atual é a ${VERSAO_INCLUDE_GM}.` : '')
-          + ' Causas comuns: o callback da consulta ao banco não roda (forward/public com nome errado), algum caminho (conta não achada, erro) não chama Althea_Concluir,'
-          + ' ou o ID do pedido é guardado cortado. Veja o log do servidor do jogo: as linhas "[Althea]" mostram cada etapa.'
-          + ' Se a resposta chega depois (pedido incerto que vira aplicado sozinho), a gamemode só está lenta: suba ALTHEA_TIMEOUT_GAMEMODE_S e baixe ALTHEA_LOTE.');
-      }
     }
     if (r.alerta === 'selo') {
       // Selo recusado pela gamemode: ela já pausou do lado dela; aqui a conexão pausa também.
       await PonteConexaoGm.updateOne({ _id: conexao._id }, { $set: { pausada: true } });
       await auditar(req, 'gm_selo_invalido', { punicaoId: r.pedido.punicaoId, detalhes: { conexaoId: String(conexao._id), pedidoId: String(r.pedido._id) } });
-      alertarSeloInvalido(client, { conexao, pedido: r.pedido }).catch(() => {});
     }
-    if (r.alerta === 'devolucoes') alertarDevolucoes(client, { pedido: r.pedido }).catch(() => {});
+    efeitosDoResultado({ client, log, conexao, r, dados, agora: agora() });
     res.json({ ok: true });
   }));
 
@@ -293,4 +303,4 @@ function criarApiGamemode({ client = null, log = null, limites = {}, agora = () 
   return router;
 }
 
-module.exports = { criarApiGamemode };
+module.exports = { criarApiGamemode, efeitosDoResultado };

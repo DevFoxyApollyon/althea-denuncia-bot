@@ -129,6 +129,14 @@ test('cifra: ida e volta devolve o segredo original, com IV diferente a cada vez
   assert.equal(cifra.decifrar(b), segredo);
 });
 
+// O mesmo vetor é conferido em ../althea-rs/crates/althea-cifra/tests/vetores.rs (ALTHEA 2.0, projeto separado; cópia do vetor em ../althea-rs/fixtures).
+test('cifra: abre o que o Rust cifrou e o que o Node cifrou (vetor compartilhado)', () => {
+  const v = require('./fixtures/vetores_cifra.json');
+  const chave = Buffer.from(v.chave, 'base64');
+  assert.equal(cifra.decifrar(v.cifradoRust, chave), v.segredo);
+  assert.equal(cifra.decifrar(v.cifradoNode, chave), v.segredo);
+});
+
 test('cifra: dados, tag ou IV adulterados fazem o decifrar falhar', () => {
   const obj = cifra.cifrar(cifra.gerarSegredo());
   const virar = (b64) => {

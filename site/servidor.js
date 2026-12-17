@@ -9,6 +9,7 @@ const { iniciarPush } = require('./push');
 const { criarProtecao, ajustarServidor, ipDoCliente } = require('./protecao');
 const sessoes = require('./sessoes');
 const { criarApiGamemode } = require('./ponte/apiGamemode');
+const { criarRepasseGm } = require('./ponte/repasseGm');
 const { criarAdmin } = require('./ponte/admin');
 const {
   COOKIE_SESSAO,
@@ -132,6 +133,8 @@ function criarApp({ client, config, log, buscarUsuarioDoCodigo = trocarCodigoPor
   // API da gamemode (protocolo gm/v1): não manda Origin nem usa a sessão do site, então fica
   // antes da checagem de Origin; autentica por HMAC na query
   // sobre o corpo cru (ver site/ponte/apiGamemode.js).
+  // Com PONTE_GM_RUST_URL, o repasse manda para a API em Rust antes (ALTHEA 2.0).
+  app.use('/ponte/gm/v1', criarRepasseGm({ log }));
   app.use('/ponte/gm/v1', criarApiGamemode({ client, log }));
 
   // Requisições que alteram dados só são aceitas quando partem do próprio site.

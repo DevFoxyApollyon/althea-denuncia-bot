@@ -48,6 +48,7 @@ const PRAZOS_EM_DIAS = {
   pontepunicoes: 45,       // fila de punições do jogo (mesmo tempo da denúncia)
   ponteusos: 90,           // auditoria da ponte do jogo
   pontepedidosgm: 90,      // pedidos enviados à gamemode (um por alvo)
+  ponteeventosgm: 7,       // eventos da API da gamemode em Rust para o Node (ALTHEA 2.0)
   denunciastaffs: 4        // provas da staff (/provastaff)
 };
 

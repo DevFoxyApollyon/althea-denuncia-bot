@@ -6,6 +6,17 @@ Este projeto segue o padrão de versionamento semântico (SemVer).
 
 ---
 
+## [4.8.0] - 2026-12-16
+### ✨ Novidades
+- **API da gamemode em Rust (ALTHEA 2.0, etapa 1):** a `althea-api` (projeto separado em `Documents\althea-rs`, pasta irmã do bot) atende `GET /ponte/gm/v1/pedidos` e `POST /ponte/gm/v1/resultados/:id` com o mesmo protocolo gm/v1 (HMAC, relógio, nonce, selos, entrega atômica, devoluções, TIMEOUT com espera, reenvio segurado, bloqueio de IP), no mesmo banco. A include da gamemode não muda.
+- **Repasse no Node, desligado por padrão:** com `PONTE_GM_RUST_URL` e `PONTE_GM_RUST_SEGREDO`, o Node repassa `/ponte/gm/v1/*` para o Rust com o corpo exato e o IP do cliente; `PONTE_GM_RUST_CONEXOES` limita a algumas conexões, para começar por uma gamemode só. Se o Rust não responder, o Node atende como antes.
+- **Eventos do Rust para o Node:** o Rust grava em `ponteeventosgm` (some em 7 dias) o que depende do Discord e do site; o worker `services/ponteSamp/eventosGm.js` (a cada 2 s, só com o repasse ligado) faz o embed "entregue", o registro de aplicada, o Ao vivo, o fechamento da punição, a troca de ban, a consulta, os avisos e os alertas. Evento repetido não registra em dobro; falha tenta até 5 vezes.
+- **Projeto Rust separado:** o ALTHEA 2.0 mora em `Documents\althea-rs`, com git, CI, `.env` e zip próprios (`scripts\pacote.ps1` gera `althea-rs-squarecloud.zip`, app próprio na Square Cloud com subdomínio `althea-api-rs`). `MAPA.md` lá diz para onde vai cada parte do bot (comandos, botões, site, ponte, jobs, banco) e o que já está em Rust. O `.env` do bot ganhou `PONTE_GM_RUST_SEGREDO`, o mesmo do projeto Rust.
+- Avisos no Discord de um resultado (Relatório, alertas, console) saem uma vez por evento, mesmo se o worker repetir o evento depois de uma queda.
+- Testes de concorrência no Rust: buscas ao mesmo tempo nunca entregam o mesmo pedido; resultados ao mesmo tempo gravam um só.
+- Teste de contrato (`test/contratoGmRust.test.js`): o mesmo roteiro contra o Node e contra o Rust, comparando respostas e banco. Roda com `ALTHEA_API_RS` apontando para o binário do projeto Rust; sem ela, fica pulado.
+- **ALTHEA 2.0 começou (Fase 3, fundação):** workspace Rust com a base da `althea-api` (Axum): configuração por variáveis de ambiente, logs com `tracing` (texto ou JSON), erros no mesmo formato JSON da API em Node, `GET /saude`, limite de corpo, prazo por pedido e parada limpa. Auditoria e plano em `docs/` do projeto Rust.
+
 ## [4.7.0] - 2026-12-16
 ### ✨ Novidades
 - **Troca de ban mostra o motivo anterior e o novo:** quando a conta já tem ban do bot e o bot desbane e bane de novo, o motivo que vai para o jogo junta os dois (ex.: `RUSH + KOS + CL [DC]`), sem repetir motivo e dentro das 60 letras (não cabendo, saem primeiro as partes mais antigas; o motivo novo fica inteiro). A mensagem do Discord mostra "Motivo antes → agora" e o painel da ponte mostra a troca na lista de bans. A correção de ban somado pelo painel também junta os motivos.

@@ -301,6 +301,30 @@ async function garantirEfeitos({ client, pedido, conexao, dados, agora }) {
   await fecharPunicaoSePronta({ client, punicaoId: pedido.punicaoId, conexao, agora });
 }
 
+// O que vem depois de gravar um resultado novo: registro de aplicada, tela Ao vivo, fechamento
+// da punição, troca de ban e consulta. Aguenta rodar de novo para o mesmo pedido (o worker de
+// eventos da API em Rust pode repetir um evento): o registro só entra uma vez, e o Ao vivo só
+// avisa quando o registro entrou agora.
+async function depoisDoResultado({ client, conexao, pedido, dados, agora = Date.now() }) {
+  // Desbanimento não entra no histórico de punições aplicadas.
+  if ((['aplicada', 'simulada'].includes(pedido.status) && ['ban', 'cadeia'].includes(pedido.tipo)) || banJaBanido(pedido)) {
+    const punicao = await PontePunicao.findById(pedido.punicaoId, { resultado: 1 }).lean();
+    const jaTem = (punicao?.resultado || []).some(r => String(r.alvoId) === String(pedido.alvoId) && r.ok && String(r.pc || '').startsWith('gamemode:'));
+    if (!jaTem) {
+      await registrarAplicada(pedido, conexao, dados, agora);
+      // Site: tela Ao vivo e aviso de banimento para a staff com o site aberto.
+      require('./aoVivo').avisarAoVivo(pedido);
+    }
+  }
+  if (STATUS_FINAIS.includes(pedido.status)) await fecharPunicaoSePronta({ client, punicaoId: pedido.punicaoId, conexao, agora });
+  // Desbanir da troca de motivo: libera o ban que esperava por ele (com o total ou do jeito antigo).
+  if (pedido.troca && pedido.tipo === 'desbanir') await require('./trocaDeBan').liberarDepoisDoDesban(pedido).catch(() => {});
+  // Consulta que confere um pedido sem resposta: decide se reenvia (ver incertosGm).
+  if (pedido.tipo === 'consultar' && pedido.verificaPedidoId) {
+    await require('./incertosGm').decidirDepoisDaConsulta({ client, consulta: pedido, agora }).catch(() => null);
+  }
+}
+
 // Aplica um resultado vindo da gamemode. Devolve { http, pedido, novo, alerta }:
 //  - 200 gravado (ou repetição idêntica); 404 não é desta conexão; 409 já tem outro resultado.
 //  - alerta: 'selo' (SELO_INVALIDO) ou 'devolucoes' (passou de 5), para quem chamou avisar.
@@ -350,19 +374,7 @@ async function registrarResultado({ client = null, conexao, pedidoId, dados, ago
     return { http: 200, pedido: gravado, novo: false };
   }
 
-  // Desbanimento não entra no histórico de punições aplicadas.
-  if ((['aplicada', 'simulada'].includes(pedido.status) && ['ban', 'cadeia'].includes(pedido.tipo)) || banJaBanido(pedido)) {
-    await registrarAplicada(pedido, conexao, dados, agora);
-    // Site: tela Ao vivo e aviso de banimento para a staff com o site aberto.
-    require('./aoVivo').avisarAoVivo(pedido);
-  }
-  if (STATUS_FINAIS.includes(pedido.status)) await fecharPunicaoSePronta({ client, punicaoId: pedido.punicaoId, conexao, agora });
-  // Desbanir da troca de motivo: libera o ban que esperava por ele (com o total ou do jeito antigo).
-  if (pedido.troca && pedido.tipo === 'desbanir') await require('./trocaDeBan').liberarDepoisDoDesban(pedido).catch(() => {});
-  // Consulta que confere um pedido sem resposta: decide se reenvia (ver incertosGm).
-  if (pedido.tipo === 'consultar' && pedido.verificaPedidoId) {
-    await require('./incertosGm').decidirDepoisDaConsulta({ client, consulta: pedido, agora }).catch(() => null);
-  }
+  await depoisDoResultado({ client, conexao, pedido, dados, agora });
   // TIMEOUT: espera uma resposta atrasada e depois tenta de novo (uma vez; ver verificarIncertos).
   // Com TIMEOUTs seguidos na mesma gamemode, não reenvia: fica incerto para a staff conferir.
   let reenvio = null;
@@ -413,6 +425,8 @@ async function fecharBansJaSetados(client) {
 }
 
 module.exports = {
+  depoisDoResultado,
+  garantirEfeitos,
   LEASE_S,
   PRAZO_GM_MIN_S,
   PRAZO_GM_MAX_S,
